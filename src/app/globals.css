@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+ * Likewise Design System Tokens
+ * Campaign Theme: Secretly Yours (replaceable via data-theme attribute)
+ * ============================================================================ */
+:root {
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+  --color-primary: #193e35;
+  --color-secondary: #397b60;
+  --color-bg: #fff9f0;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f2e8d5;
+  --color-accent-red: #c94c4c;
+  --color-accent-gold: #d4a85d;
+  --color-text-primary: #202923;
+  --color-text-secondary: #5c665f;
+  --color-border: rgba(25, 62, 53, 0.12);
+}
+
+.dark {
+  --color-primary: #397b60;
+  --color-secondary: #52a482;
+  --color-bg: #0f1b17;
+  --color-surface: #162621;
+  --color-surface-alt: #1f332c;
+  --color-accent-red: #e06b6b;
+  --color-accent-gold: #e0b872;
+  --color-text-primary: #f7f3eb;
+  --color-text-secondary: #a8b7af;
+  --color-border: rgba(247, 243, 235, 0.12);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    min-height: 100dvh;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-accent-gold);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom utility surfaces */
+.surface-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.surface-warm {
+  background-color: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+}
+
+/* Safe area padding for mobile PWA bottom nav */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
