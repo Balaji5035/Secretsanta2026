@@ -2,7 +2,11 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import crypto from "crypto";
-import { buildDemoDatabaseState, type DatabaseState } from "./demo-seed";
+import {
+  buildCleanChristmasState,
+  buildDemoDatabaseState,
+  type DatabaseState,
+} from "./demo-seed";
 import { isProductionEnvironment, isSupabaseConfigured } from "@/lib/auth/supabase";
 
 // ============================================================================
@@ -70,7 +74,10 @@ export function getDb(): DatabaseState {
     // Fall through to seed fresh state if file is unreadable
   }
 
-  const seeded = buildDemoDatabaseState();
+  const seeded =
+    process.env.ENABLE_DEMO_SEED === "true"
+      ? buildDemoDatabaseState()
+      : buildCleanChristmasState();
   globalForStore.__likewiseDb = seeded;
   persistDb(seeded);
   return seeded;

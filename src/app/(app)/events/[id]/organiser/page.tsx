@@ -29,6 +29,7 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import { EVENT_STATUS_LABELS, hasActiveAssignments } from "@/lib/domain/event-lifecycle";
+import { SUPPORTED_CURRENCIES } from "@/lib/utils/format";
 import type { EventAnnouncement, EventRecord, GiftProgressStatus } from "@/types/domain";
 
 interface OrganiserData {
@@ -98,6 +99,13 @@ export default function OrganiserDashboardPage({
   const [annTitle, setAnnTitle] = useState("");
   const [annBody, setAnnBody] = useState("");
 
+  // Event settings editor
+  const [editName, setEditName] = useState("");
+  const [editCurrency, setEditCurrency] = useState("INR");
+  const [editMinBudget, setEditMinBudget] = useState("500");
+  const [editMaxBudget, setEditMaxBudget] = useState("2000");
+  const [editRevealAt, setEditRevealAt] = useState("");
+
   // Generated invite display
   const [newInvite, setNewInvite] = useState<{
     token: string;
@@ -114,6 +122,11 @@ export default function OrganiserDashboardPage({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Access denied.");
       setData(json);
+      setEditName(json.event.name || "");
+      setEditCurrency(json.event.currency_code || "INR");
+      setEditMinBudget(String(json.event.minimum_budget ?? 0));
+      setEditMaxBudget(String(json.event.maximum_budget ?? 0));
+      setEditRevealAt((json.event.reveal_at || "").slice(0, 16));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -317,6 +330,31 @@ export default function OrganiserDashboardPage({
     }
   };
 
+  const saveEventSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/events/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editName,
+          currency_code: editCurrency,
+          minimum_budget: Number(editMinBudget) || 0,
+          maximum_budget: Number(editMaxBudget) || 0,
+          ...(editRevealAt ? { reveal_at: new Date(editRevealAt).toISOString() } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) return setError(json.error || "Could not save settings.");
+      showToast("Christmas Secret Santa details updated!");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) return <Skeleton className="h-96 w-full" />;
   if (!data) {
     return (
@@ -459,6 +497,61 @@ export default function OrganiserDashboardPage({
             <Bell className="h-4 w-4" /> Send Readiness Reminder
           </Button>
         </div>
+      </Card>
+
+      {/* Customise Event Name, Budget & Reveal Date */}
+      <Card className="space-y-4">
+        <h2 className="font-serif text-xl font-bold text-ink">
+          Christmas Event Settings
+        </h2>
+        <form onSubmit={saveEventSettings} className="grid sm:grid-cols-2 gap-3">
+          <div className="sm:col-span-2">
+            <Input
+              label="Event Title"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-ink">Currency</label>
+            <select
+              value={editCurrency}
+              onChange={(e) => setEditCurrency(e.target.value)}
+              className="w-full h-11 rounded-2xl border border-forest-700/15 bg-cream-surface px-3 text-sm"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Input
+            label="Grand Reveal Date & Time"
+            type="datetime-local"
+            value={editRevealAt}
+            onChange={(e) => setEditRevealAt(e.target.value)}
+          />
+          <Input
+            label="Minimum Budget"
+            type="number"
+            min={0}
+            value={editMinBudget}
+            onChange={(e) => setEditMinBudget(e.target.value)}
+          />
+          <Input
+            label="Maximum Budget"
+            type="number"
+            min={0}
+            value={editMaxBudget}
+            onChange={(e) => setEditMaxBudget(e.target.value)}
+          />
+          <div className="sm:col-span-2">
+            <Button type="submit" loading={busy}>
+              Save Event Details
+            </Button>
+          </div>
+        </form>
       </Card>
 
       {/* Invitations */}

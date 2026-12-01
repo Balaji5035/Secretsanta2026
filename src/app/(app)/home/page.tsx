@@ -62,7 +62,7 @@ export default function HomePage() {
           const list: EventWithMeta[] = ed.events || [];
           // Always focus on the primary Christmas Secret Santa event
           const main =
-            list.find((e) => e.id === "evt-studio-santa") ||
+            list.find((e) => e.id === "evt-christmas-2026") ||
             list.find((e) => e.status === "REVEALED") ||
             list[0] ||
             null;
@@ -97,7 +97,7 @@ export default function HomePage() {
     );
   }
 
-  const eventId = christmasEvent?.id || "evt-studio-santa";
+  const eventId = christmasEvent?.id || "evt-christmas-2026";
   const drawn = christmasEvent ? hasActiveAssignments(christmasEvent.status) : false;
 
   return (

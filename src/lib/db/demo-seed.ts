@@ -79,6 +79,188 @@ export const DEMO_INVITE_TOKEN_STUDIO = "demo-secretly-yours-lagos-2026";
 export const DEMO_JOIN_CODE_STUDIO = "GIFT-2026";
 export const DEMO_INVITE_TOKEN_OPEN = "demo-family-circle-open-2026";
 export const DEMO_JOIN_CODE_OPEN = "COZY-2026";
+export const CLEAN_EVENT_ID = "evt-christmas-2026";
+export const CLEAN_INVITE_TOKEN = "christmas-secret-santa-2026";
+export const CLEAN_JOIN_CODE = "SANTA-2026";
+
+/**
+ * Clean, zero-fake-data starting state for real Christmas Secret Santa 2026 deployments.
+ * Contains ONLY the Admin account, 1 open Christmas Secret Santa 2026 event,
+ * and the gift discovery catalog (no fake participants, chats, clues, or draws).
+ */
+export function buildCleanChristmasState(): DatabaseState {
+  const now = new Date();
+  const iso = (offsetDays: number) =>
+    new Date(now.getTime() + offsetDays * 86400 * 1000).toISOString();
+
+  const adminUsername = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || "SantaAdmin@2026";
+  const adminDisplayName = process.env.ADMIN_DISPLAY_NAME || "Santa Admin";
+  const adminId = "prof-admin";
+  const nowIso = now.toISOString();
+
+  const profiles: Profile[] = [
+    {
+      id: adminId,
+      auth_user_id: "auth-admin",
+      username: adminUsername,
+      email: `${adminUsername}@likewise.christmas`,
+      dev_password_hash: hashDevPassword(adminPassword),
+      display_name: adminDisplayName,
+      avatar_url: null,
+      nickname: "Admin",
+      bio: "Christmas Secret Santa 2026 Organiser",
+      country_code: null,
+      currency_code: "INR",
+      timezone: "UTC",
+      privacy_settings: {
+        show_avatar_to_circle: true,
+        show_wishlist_to_santa: true,
+        allow_group_reveal_graph: true,
+        allow_leaderboard: true,
+        email_notifications: true,
+        push_notifications: true,
+      },
+      onboarding_completed: true,
+      is_suspended: false,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  ];
+
+  const events: EventRecord[] = [
+    {
+      id: CLEAN_EVENT_ID,
+      owner_id: adminId,
+      name: "Christmas Secret Santa 2026 — Secretly Yours",
+      description:
+        "Welcome to our Christmas Secret Santa! Sign up, swipe your gift vibe, add your wishlist, and get ready for the Secret Draw.",
+      cover_image_url: null,
+      event_type: "SECRET_SANTA",
+      theme: "secretly-yours",
+      currency_code: "INR",
+      minimum_budget: 500,
+      maximum_budget: 2000,
+      registration_deadline: iso(10),
+      draw_at: iso(11),
+      gift_exchange_at: iso(22),
+      reveal_at: iso(24),
+      timezone: "Asia/Kolkata",
+      status: "REGISTRATION_OPEN",
+      visibility: "INVITE_ONLY",
+      delivery_method: "HYBRID",
+      configuration: {
+        anonymous_messaging: true,
+        gift_discovery: true,
+        wishlist: true,
+        clues: true,
+        guess_your_santa: true,
+        daily_challenges: true,
+        leaderboard: true,
+        event_memories: true,
+        group_reveal: true,
+        reveal_mode: "INDIVIDUAL",
+        prevent_reciprocal: true,
+        min_participants: 3,
+        organisation_name: "Christmas Secret Santa 2026",
+        additional_instructions:
+          "Complete your gift vibe cards and wishlist before the Secret Draw!",
+        clue_count: 3,
+        clue_release_mode: "MANUAL",
+      },
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  ];
+
+  const event_members: EventMember[] = [
+    {
+      id: "mem-christmas-admin",
+      event_id: CLEAN_EVENT_ID,
+      user_id: adminId,
+      role: "ORGANISER",
+      membership_status: "CONFIRMED",
+      joined_at: nowIso,
+      confirmed_at: nowIso,
+      discovery_completed: false,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  ];
+
+  const event_invitations: EventInvitation[] = [
+    {
+      id: "inv-christmas-2026",
+      event_id: CLEAN_EVENT_ID,
+      token_hash: hashToken(CLEAN_INVITE_TOKEN),
+      join_code_hash: hashToken(CLEAN_JOIN_CODE),
+      created_by: adminId,
+      expires_at: iso(30),
+      revoked_at: null,
+      maximum_uses: 500,
+      usage_count: 0,
+      created_at: nowIso,
+    },
+  ];
+
+  const challenges: ChallengeRecord[] = DEFAULT_DAILY_CHALLENGES.map((c, idx) => ({
+    id: `chal-xmas-${idx + 1}`,
+    event_id: CLEAN_EVENT_ID,
+    title: c.title,
+    description: c.description,
+    challenge_type: c.challenge_type,
+    starts_at: iso(idx),
+    ends_at: iso(24),
+    points: c.points,
+    status: idx === 0 ? "ACTIVE" : "SCHEDULED",
+  }));
+
+  const platform_roles: PlatformRole[] = [
+    {
+      id: "role-platform-admin",
+      user_id: adminId,
+      role: "PLATFORM_ADMIN",
+      granted_by: null,
+      granted_at: nowIso,
+      revoked_at: null,
+    },
+  ];
+
+  return {
+    profiles,
+    events,
+    event_members,
+    event_invitations,
+    matching_exclusions: [],
+    draw_versions: [],
+    assignments: [],
+    gift_categories: structuredClone(SEED_GIFT_CATEGORIES),
+    discovery_cards: structuredClone(SEED_DISCOVERY_CARDS),
+    user_preferences: [],
+    gift_personalities: [],
+    wishlist_items: [],
+    gift_constraints: [],
+    conversations: [],
+    conversation_members: [],
+    messages: [],
+    message_read_receipts: [],
+    clues: [],
+    santa_guesses: [],
+    gift_progress: [],
+    challenges,
+    challenge_completions: [],
+    points_ledger: [],
+    notifications: [],
+    push_subscriptions: [],
+    event_memories: [],
+    appreciation_messages: [],
+    event_announcements: [],
+    abuse_reports: [],
+    audit_logs: [],
+    platform_roles,
+    feature_flags: structuredClone(SEED_FEATURE_FLAGS),
+  };
+}
 
 /**
  * Generates fictional development-only seed data for QA and local exploration.

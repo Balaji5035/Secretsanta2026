@@ -3,8 +3,8 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Gift, KeyRound, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
-import { Badge, Button, Card, Input } from "@/components/ui/primitives";
+import { Gift, KeyRound, ShieldCheck, UserPlus } from "lucide-react";
+import { Button, Card, Input } from "@/components/ui/primitives";
 
 function AuthFormInner() {
   const router = useRouter();
@@ -30,7 +30,7 @@ function AuthFormInner() {
           router.replace(nextPath);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [nextPath, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -46,11 +46,11 @@ function AuthFormInner() {
           : tab === "login"
             ? { action: "password_login", username, password }
             : {
-                action: "register_joinee",
-                username,
-                display_name: displayName,
-                password,
-              };
+              action: "register_joinee",
+              username,
+              display_name: displayName,
+              password,
+            };
 
       const res = await fetch("/api/auth/session", {
         method: "POST",
@@ -79,13 +79,6 @@ function AuthFormInner() {
     }
   };
 
-  const quickFill = (u: string, p: string) => {
-    setTab("login");
-    setUsername(u);
-    setPassword(p);
-    setError(null);
-  };
-
   return (
     <div className="min-h-dvh bg-cream flex flex-col justify-center items-center p-4 py-10">
       <div className="w-full max-w-md space-y-5">
@@ -112,11 +105,10 @@ function AuthFormInner() {
                   setTab("login");
                   setError(null);
                 }}
-                className={`rounded-xl py-2 text-xs font-semibold transition-all ${
-                  tab === "login"
+                className={`rounded-xl py-2 text-xs font-semibold transition-all ${tab === "login"
                     ? "bg-forest-700 text-white shadow-soft"
                     : "text-ink-muted hover:text-ink"
-                }`}
+                  }`}
               >
                 Sign In
               </button>
@@ -126,11 +118,10 @@ function AuthFormInner() {
                   setTab("register");
                   setError(null);
                 }}
-                className={`rounded-xl py-2 text-xs font-semibold transition-all ${
-                  tab === "register"
+                className={`rounded-xl py-2 text-xs font-semibold transition-all ${tab === "register"
                     ? "bg-forest-700 text-white shadow-soft"
                     : "text-ink-muted hover:text-ink"
-                }`}
+                  }`}
               >
                 New Joinee Sign Up
               </button>
@@ -191,49 +182,24 @@ function AuthFormInner() {
             </Button>
           </form>
 
-          {/* Convenient Dev Testing Credentials Helper */}
+          {/* Sign-up guidance (no fake test credentials exposed on deployed site) */}
           {authMode === "local_dev" && (
-            <div className="pt-4 border-t border-forest-700/10 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-forest-700 flex items-center gap-1">
-                  <Sparkles className="h-3.5 w-3.5 text-festive-gold" /> Test Accounts (Tap to Fill)
-                </span>
-                <Badge tone="neutral">Local Dev</Badge>
-              </div>
-
-              <div className="grid gap-2 text-xs">
+            <div className="pt-3 border-t border-forest-700/10 text-center space-y-1">
+              <p className="text-xs text-ink-muted">
+                {tab === "login"
+                  ? "First time joining our Christmas Secret Santa?"
+                  : "Already registered for Christmas Secret Santa?"}{" "}
                 <button
                   type="button"
-                  onClick={() => quickFill("admin", "SantaAdmin@2026")}
-                  className="rounded-2xl border border-forest-700/15 bg-cream px-3.5 py-2.5 text-left hover:bg-forest-50 transition-colors flex items-center justify-between"
+                  onClick={() => {
+                    setTab(tab === "login" ? "register" : "login");
+                    setError(null);
+                  }}
+                  className="font-semibold text-forest-700 hover:underline"
                 >
-                  <div>
-                    <p className="font-semibold text-ink">
-                      Admin / Organiser <Badge tone="gold" className="ml-1">Admin</Badge>
-                    </p>
-                    <p className="text-ink-muted font-mono text-[11px] mt-0.5">
-                      admin / SantaAdmin@2026
-                    </p>
-                  </div>
-                  <span className="text-forest-700 font-medium">Fill →</span>
+                  {tab === "login" ? "Create your joinee account" : "Sign in here"}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => quickFill("rohan", "GiftJoinee@2026")}
-                  className="rounded-2xl border border-forest-700/15 bg-cream px-3.5 py-2.5 text-left hover:bg-forest-50 transition-colors flex items-center justify-between"
-                >
-                  <div>
-                    <p className="font-semibold text-ink">
-                      Joinee (Rohan) <Badge tone="forest" className="ml-1">Participant</Badge>
-                    </p>
-                    <p className="text-ink-muted font-mono text-[11px] mt-0.5">
-                      rohan / GiftJoinee@2026
-                    </p>
-                  </div>
-                  <span className="text-forest-700 font-medium">Fill →</span>
-                </button>
-              </div>
+              </p>
             </div>
           )}
         </Card>

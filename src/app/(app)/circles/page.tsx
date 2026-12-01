@@ -13,7 +13,7 @@ export default function CirclesRedirectPage() {
       .then((r) => (r.ok ? r.json() : { events: [] }))
       .then((d) => {
         const main =
-          (d.events || []).find((e: { id: string }) => e.id === "evt-studio-santa") ||
+          (d.events || []).find((e: { id: string }) => e.id === "evt-christmas-2026") ||
           (d.events || [])[0];
         router.replace(main ? `/events/${main.id}` : "/home");
       })

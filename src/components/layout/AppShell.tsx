@@ -33,7 +33,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
-  const [eventId, setEventId] = useState<string>("evt-studio-santa");
+  const [eventId, setEventId] = useState<string>("evt-christmas-2026");
   const [dark, setDark] = useState(false);
   const [loading, setLoading] = useState(true);
 
