@@ -6,13 +6,13 @@ export default function TermsPage() {
     <div className="min-h-dvh bg-cream py-12 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <Link href="/" className="text-sm text-forest-700 font-medium hover:underline">
-          ← Back to likewise.
+          ← Back to Tolaram Secret Santa
         </Link>
         <Card className="space-y-4 p-8">
           <h1 className="font-serif text-3xl font-bold text-forest-700">Terms of Service</h1>
           <div className="space-y-3 text-sm text-ink leading-relaxed">
             <p>
-              Welcome to Likewise — Secretly Yours. By creating an account or joining a gifting circle, you agree to treat other participants with respect and use anonymous messaging responsibly.
+              Welcome to Tolaram Secret Santa 2026. By creating an account or joining the exchange, you agree to treat other participants with respect and deliver your assigned Secret Santa gift on time.
             </p>
             <h2 className="font-semibold text-base">Community Conduct</h2>
             <p>

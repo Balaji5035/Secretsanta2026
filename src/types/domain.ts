@@ -100,6 +100,8 @@ export interface EventConfiguration {
   additional_instructions?: string;
   clue_count: number;
   clue_release_mode: "MANUAL" | "AUTOMATIC";
+  exclude_organiser_from_draw?: boolean;
+  admin_can_view_matches?: boolean;
 }
 
 export interface EventRecord {

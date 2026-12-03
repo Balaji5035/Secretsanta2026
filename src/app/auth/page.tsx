@@ -3,13 +3,14 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Gift, KeyRound, ShieldCheck, UserPlus } from "lucide-react";
+import { HelpCircle, KeyRound, ShieldCheck, UserPlus } from "lucide-react";
 import { Button, Card, Input } from "@/components/ui/primitives";
+import { SantaEmblem } from "@/components/features/ChristmasEffects";
 
 function AuthFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/home";
+  const nextPath = searchParams.get("next") || "";
   const initialTab = searchParams.get("mode") === "register" ? "register" : "login";
 
   const [tab, setTab] = useState<"login" | "register">(initialTab);
@@ -17,6 +18,7 @@ function AuthFormInner() {
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,10 +29,13 @@ function AuthFormInner() {
       .then((data) => {
         setAuthMode(data.mode || "local_dev");
         if (data.authenticated) {
-          router.replace(nextPath);
+          const fallback = data.is_admin
+            ? "/events/evt-christmas-2026/organiser"
+            : "/home";
+          router.replace(nextPath || fallback);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   }, [nextPath, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -42,15 +47,15 @@ function AuthFormInner() {
     try {
       const payload =
         authMode === "supabase"
-          ? { action: "magic_link", email: username, next: nextPath }
+          ? { action: "magic_link", email: username, next: nextPath || "/home" }
           : tab === "login"
             ? { action: "password_login", username, password }
             : {
-              action: "register_joinee",
-              username,
-              display_name: displayName,
-              password,
-            };
+                action: "register_joinee",
+                username,
+                display_name: displayName,
+                password,
+              };
 
       const res = await fetch("/api/auth/session", {
         method: "POST",
@@ -66,11 +71,13 @@ function AuthFormInner() {
       if (data.sent) {
         setMessage(data.message);
       } else if (data.authenticated) {
-        const dest =
-          tab === "register" && !nextPath.startsWith("/join/")
-            ? "/onboarding?next=/discover"
-            : nextPath;
-        router.push(dest);
+        if (data.is_admin) {
+          router.push("/events/evt-christmas-2026/organiser");
+        } else if (tab === "register" && !nextPath.startsWith("/join/")) {
+          router.push("/onboarding?next=/discover");
+        } else {
+          router.push(nextPath || "/home");
+        }
       }
     } catch {
       setError("Network error while signing in. Please try again.");
@@ -83,32 +90,31 @@ function AuthFormInner() {
     <div className="min-h-dvh bg-cream flex flex-col justify-center items-center p-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="text-center space-y-2">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <div className="h-10 w-10 rounded-2xl bg-forest-700 text-festive-gold flex items-center justify-center shadow-soft">
-              <Gift className="h-5 w-5" />
-            </div>
+          <Link href="/" className="inline-flex flex-col items-center gap-2">
+            <SantaEmblem size="lg" />
             <span className="font-serif text-3xl font-bold text-forest-700">
-              likewise.
+              Tolaram Secret Santa
             </span>
           </Link>
           <p className="text-sm text-ink-muted">
-            Christmas Secret Santa 2026 — Sign in as Admin or Joinee
+            ❄️ Christmas 2026 — Participant & Admin Sign In
           </p>
         </div>
 
-        <Card className="p-6 space-y-5">
+        <Card className="p-6 space-y-5 border-forest-700/20 shadow-elevated">
           {authMode === "local_dev" && (
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-cream-beige/70 p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-cream-beige p-1">
               <button
                 type="button"
                 onClick={() => {
                   setTab("login");
                   setError(null);
                 }}
-                className={`rounded-xl py-2 text-xs font-semibold transition-all ${tab === "login"
+                className={`rounded-xl py-2 text-xs font-semibold transition-all ${
+                  tab === "login"
                     ? "bg-forest-700 text-white shadow-soft"
                     : "text-ink-muted hover:text-ink"
-                  }`}
+                }`}
               >
                 Sign In
               </button>
@@ -118,12 +124,13 @@ function AuthFormInner() {
                   setTab("register");
                   setError(null);
                 }}
-                className={`rounded-xl py-2 text-xs font-semibold transition-all ${tab === "register"
+                className={`rounded-xl py-2 text-xs font-semibold transition-all ${
+                  tab === "register"
                     ? "bg-forest-700 text-white shadow-soft"
                     : "text-ink-muted hover:text-ink"
-                  }`}
+                }`}
               >
-                New Joinee Sign Up
+                New Participant Sign Up
               </button>
             </div>
           )}
@@ -142,20 +149,44 @@ function AuthFormInner() {
             <Input
               label={authMode === "supabase" ? "Email address" : "Username or Email"}
               required
-              placeholder={authMode === "supabase" ? "you@example.com" : "e.g. admin or rohan"}
+              placeholder={authMode === "supabase" ? "you@tolaram.com" : "Enter your username"}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
             />
 
             {authMode === "local_dev" && (
-              <Input
-                label="Password"
-                type="password"
-                required
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <div className="space-y-1.5">
+                <Input
+                  label="Password"
+                  type="password"
+                  required
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                {tab === "login" && (
+                  <div className="text-right">
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotHelp((v) => !v)}
+                      className="text-xs font-medium text-forest-700 hover:underline inline-flex items-center gap-1"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" /> Forgot password?
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {showForgotHelp && (
+              <div className="rounded-2xl bg-cream-beige p-3.5 text-xs text-ink space-y-1">
+                <p className="font-semibold text-forest-700">Need a Password Reset?</p>
+                <p className="text-ink-muted leading-relaxed">
+                  Please contact your <strong>Tolaram Secret Santa Admin</strong> with your
+                  username. Admin can reset your password instantly from the Admin Control
+                  Center and share a temporary password with you.
+                </p>
+              </div>
             )}
 
             {error && (
@@ -172,7 +203,7 @@ function AuthFormInner() {
             <Button type="submit" loading={loading} className="w-full" size="lg">
               {tab === "register" ? (
                 <>
-                  <UserPlus className="h-4 w-4" /> Join Christmas Secret Santa
+                  <UserPlus className="h-4 w-4" /> Join Tolaram Secret Santa 🎅
                 </>
               ) : (
                 <>
@@ -182,13 +213,12 @@ function AuthFormInner() {
             </Button>
           </form>
 
-          {/* Sign-up guidance (no fake test credentials exposed on deployed site) */}
           {authMode === "local_dev" && (
-            <div className="pt-3 border-t border-forest-700/10 text-center space-y-1">
+            <div className="pt-3 border-t border-forest-700/10 text-center">
               <p className="text-xs text-ink-muted">
                 {tab === "login"
-                  ? "First time joining our Christmas Secret Santa?"
-                  : "Already registered for Christmas Secret Santa?"}{" "}
+                  ? "New to Tolaram Secret Santa 2026?"
+                  : "Already registered?"}{" "}
                 <button
                   type="button"
                   onClick={() => {
@@ -197,7 +227,7 @@ function AuthFormInner() {
                   }}
                   className="font-semibold text-forest-700 hover:underline"
                 >
-                  {tab === "login" ? "Create your joinee account" : "Sign in here"}
+                  {tab === "login" ? "Create participant account" : "Sign in here"}
                 </button>
               </p>
             </div>
@@ -205,8 +235,8 @@ function AuthFormInner() {
         </Card>
 
         <p className="text-center text-xs text-ink-muted flex items-center justify-center gap-1.5">
-          <ShieldCheck className="h-4 w-4 text-forest-500" />
-          Secret Santa assignments remain private & encrypted
+          <ShieldCheck className="h-4 w-4 text-forest-600" />
+          🎅 Tolaram Secret Santa 2026 · Private & Secure
         </p>
       </div>
     </div>

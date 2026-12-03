@@ -46,10 +46,10 @@ export async function GET(
       );
       const asgn = published
         ? db.assignments.find(
-            (a) =>
-              a.draw_version_id === published.id &&
-              a.recipient_member_id === member.id
-          )
+          (a) =>
+            a.draw_version_id === published.id &&
+            a.recipient_member_id === member.id
+        )
         : null;
       const guess = db.santa_guesses.find(
         (g) => g.event_id === id && g.participant_member_id === member.id
@@ -84,9 +84,8 @@ export async function GET(
       messages_sent: messagesSent,
       guessed_santa_correctly: guessedCorrectly,
       appreciation_received_count: appreciationReceived,
-      shareable_text: `My Likewise — Secretly Yours 2026 Wrapped: I'm "${
-        personality?.personality_type ?? "Thoughtful Giver"
-      }", earned ${totalPoints} festive points, and completed ${completedChallenges} challenges! Less guessing. More gifting.`,
+      shareable_text: `My Tolaram Secret Santa 2026 Wrapped 🎅: I'm "${personality?.personality_type ?? "Thoughtful Giver"
+        }", earned ${totalPoints} festive points, and completed ${completedChallenges} challenges!`,
     });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

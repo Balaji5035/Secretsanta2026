@@ -7,7 +7,7 @@ export default function PrivacyPage() {
     <div className="min-h-dvh bg-cream py-12 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <Link href="/" className="text-sm text-forest-700 font-medium hover:underline">
-          ← Back to likewise.
+          ← Back to Tolaram Secret Santa
         </Link>
         <Card className="space-y-4 p-8">
           <div className="flex items-center gap-2 text-forest-700">

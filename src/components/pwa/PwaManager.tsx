@@ -137,11 +137,11 @@ export function PwaManager() {
               <Download className="h-5 w-5" />
             </div>
             <div className="flex-1 text-xs space-y-1">
-              <p className="font-semibold text-sm text-ink">Install likewise.</p>
+              <p className="font-semibold text-sm text-ink">Install Tolaram Secret Santa</p>
               {installEvent ? (
                 <>
                   <p className="text-ink-muted">
-                    Add Likewise to your home screen for instant access to secret messages & reveals.
+                    Add Tolaram Secret Santa to your home screen for instant access to secret messages & reveals.
                   </p>
                   <div className="pt-2 flex gap-2">
                     <Button size="sm" onClick={handleInstall}>

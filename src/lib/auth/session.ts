@@ -5,7 +5,7 @@ import {
   isProductionEnvironment,
   isSupabaseConfigured,
 } from "./supabase";
-import { getDb, newId, persistDb } from "@/lib/db/store";
+import { getDb, hydrateDb, newId, persistDb } from "@/lib/db/store";
 import { signValue, verifySignedValue } from "@/lib/security/crypto";
 import type { EventMember, Profile } from "@/types/domain";
 
@@ -38,7 +38,7 @@ export function createDevSessionToken(profileId: string): string {
 export async function getCurrentProfile(
   overrideProfileId?: string
 ): Promise<Profile | null> {
-  const db = getDb();
+  const db = await hydrateDb();
 
   // Used exclusively inside automated Vitest integration tests
   if (overrideProfileId && process.env.VITEST) {

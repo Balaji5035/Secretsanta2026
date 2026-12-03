@@ -11,22 +11,42 @@ import { isProductionEnvironment, isSupabaseConfigured } from "@/lib/auth/supaba
 
 // ============================================================================
 // Persistence Store & Transactional Mutex Engine
-// - In production (APPLICATION_ENVIRONMENT=production), Supabase MUST be
-//   configured; the local file datastore is strictly blocked.
-// - On Vercel preview/staging without Supabase, uses writable os.tmpdir().
-// - In local development / automated tests without Supabase credentials,
-//   persists atomically to data/dev-store.json (or isolated in-memory during tests).
+// Supports:
+// 1. Upstash Redis / Vercel KV REST API (UPSTASH_REDIS_REST_URL / KV_REST_API_URL)
+//    so all Vercel serverless instances share the exact same live user & event data.
+// 2. Local atomic JSON file (data/dev-store.json) with mtime change detection.
+// 3. Isolated in-memory store during automated tests (process.env.VITEST).
 // ============================================================================
 
 const STORE_DIR = process.env.VERCEL
-  ? path.join(os.tmpdir(), "likewise-data")
+  ? path.join(os.tmpdir(), "tolaram-santa-data")
   : path.join(process.cwd(), "data");
 const STORE_PATH = path.join(STORE_DIR, "dev-store.json");
+const REMOTE_REDIS_KEY = "tolaram_secret_santa_db_v2";
 
 const globalForStore = globalThis as unknown as {
   __likewiseDb?: DatabaseState;
+  __likewiseDbMtime?: number;
   __likewiseDrawLocks?: Set<string>;
 };
+
+function getRedisRestConfig(): { url: string; token: string } | null {
+  const url = (
+    process.env.KV_REST_API_URL ||
+    process.env.UPSTASH_REDIS_REST_URL ||
+    ""
+  ).replace(/\/+$/, "");
+  const token =
+    process.env.KV_REST_API_TOKEN ||
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    "";
+  if (!url || !token) return null;
+  return { url, token };
+}
+
+export function isPersistentRemoteStoreConfigured(): boolean {
+  return Boolean(getRedisRestConfig() || isSupabaseConfigured());
+}
 
 function ensureLocks(): Set<string> {
   if (!globalForStore.__likewiseDrawLocks) {
@@ -37,9 +57,9 @@ function ensureLocks(): Set<string> {
 
 export function isLocalDevMode(): boolean {
   if (isProductionEnvironment()) {
-    if (!isSupabaseConfigured()) {
+    if (!isSupabaseConfigured() && !getRedisRestConfig()) {
       throw new Error(
-        "CRITICAL: Supabase environment variables are required in production. Local dev mode is strictly disabled."
+        "CRITICAL: Configure Supabase or Upstash Redis/Vercel KV environment variables in production."
       );
     }
     return false;
@@ -47,31 +67,95 @@ export function isLocalDevMode(): boolean {
   return !isSupabaseConfigured();
 }
 
+/**
+ * Hydrates the latest database state from Upstash Redis / Vercel KV (if configured)
+ * or disk so separate serverless lambdas NEVER overwrite newly registered users.
+ */
+export async function hydrateDb(): Promise<DatabaseState> {
+  if (process.env.VITEST) {
+    return getDb();
+  }
+
+  const redis = getRedisRestConfig();
+  if (redis) {
+    try {
+      const res = await fetch(`${redis.url}/get/${REMOTE_REDIS_KEY}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { result?: string | null };
+        if (json.result) {
+          const parsed = JSON.parse(json.result) as DatabaseState;
+          if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
+            globalForStore.__likewiseDb = parsed;
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // Fall through cleanly to local/seeded state
+    }
+  }
+
+  const db = getDb();
+  if (redis) {
+    await flushDbToRemote(db);
+  }
+  return db;
+}
+
+export async function flushDbToRemote(db: DatabaseState): Promise<void> {
+  if (process.env.VITEST) return;
+  const redis = getRedisRestConfig();
+  if (!redis) return;
+
+  try {
+    await fetch(`${redis.url}/set/${REMOTE_REDIS_KEY}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${redis.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(db),
+      cache: "no-store",
+    });
+  } catch {
+    // Non-fatal fallback
+  }
+}
+
 export function getDb(): DatabaseState {
-  if (isProductionEnvironment() && !isSupabaseConfigured()) {
-    throw new Error("Local datastore cannot be used in production.");
+  if (process.env.VITEST) {
+    if (!globalForStore.__likewiseDb) {
+      globalForStore.__likewiseDb = buildDemoDatabaseState();
+    }
+    return globalForStore.__likewiseDb;
+  }
+
+  // Always check disk mtime in local / shared-tmp environments so concurrent workers never read stale data
+  try {
+    if (fs.existsSync(STORE_PATH)) {
+      const stat = fs.statSync(STORE_PATH);
+      if (
+        !globalForStore.__likewiseDb ||
+        globalForStore.__likewiseDbMtime !== stat.mtimeMs
+      ) {
+        const raw = fs.readFileSync(STORE_PATH, "utf-8");
+        const parsed = JSON.parse(raw) as DatabaseState;
+        if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
+          globalForStore.__likewiseDb = parsed;
+          globalForStore.__likewiseDbMtime = stat.mtimeMs;
+          return parsed;
+        }
+      }
+    }
+  } catch {
+    // Fall through
   }
 
   if (globalForStore.__likewiseDb) {
     return globalForStore.__likewiseDb;
-  }
-
-  if (process.env.VITEST) {
-    globalForStore.__likewiseDb = buildDemoDatabaseState();
-    return globalForStore.__likewiseDb;
-  }
-
-  try {
-    if (fs.existsSync(STORE_PATH)) {
-      const raw = fs.readFileSync(STORE_PATH, "utf-8");
-      const parsed = JSON.parse(raw) as DatabaseState;
-      if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
-        globalForStore.__likewiseDb = parsed;
-        return parsed;
-      }
-    }
-  } catch {
-    // Fall through to seed fresh state if file is unreadable
   }
 
   const seeded =
@@ -85,16 +169,26 @@ export function getDb(): DatabaseState {
 
 export function persistDb(db: DatabaseState): void {
   globalForStore.__likewiseDb = db;
-  if (process.env.VITEST) return; // Keep tests fast & isolated in memory
+  if (process.env.VITEST) return;
 
   try {
     fs.mkdirSync(STORE_DIR, { recursive: true });
     const tmpPath = `${STORE_PATH}.${crypto.randomBytes(4).toString("hex")}.tmp`;
     fs.writeFileSync(tmpPath, JSON.stringify(db), "utf-8");
     fs.renameSync(tmpPath, STORE_PATH);
+    globalForStore.__likewiseDbMtime = fs.statSync(STORE_PATH).mtimeMs;
   } catch {
-    // Non-fatal in read-only environments
+    // Non-fatal on read-only FS
   }
+
+  // Fire-and-forget sync for synchronous callers; async routes also await saveDb()
+  void flushDbToRemote(db);
+}
+
+export async function saveDb(): Promise<void> {
+  const db = getDb();
+  persistDb(db);
+  await flushDbToRemote(db);
 }
 
 export function resetTestDb(customState?: DatabaseState): DatabaseState {
@@ -103,9 +197,6 @@ export function resetTestDb(customState?: DatabaseState): DatabaseState {
   return next;
 }
 
-/**
- * Per-event atomic execution lock preventing concurrent Secret Santa draw races.
- */
 export async function withEventDrawLock<T>(
   eventId: string,
   fn: () => Promise<T> | T
@@ -136,7 +227,6 @@ export function appendAuditLog(params: {
   metadata?: Record<string, unknown>;
 }): void {
   const db = getDb();
-  // Strip any accidentally passed sensitive keys
   const safeMetadata: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(params.metadata ?? {})) {
     if (
@@ -212,4 +302,3 @@ export function awardPointsIdempotent(params: {
   persistDb(db);
   return true;
 }
-

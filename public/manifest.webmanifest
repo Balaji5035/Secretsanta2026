@@ -1,14 +1,18 @@
 {
-  "name": "Likewise — Secretly Yours",
-  "short_name": "likewise.",
-  "description": "Less guessing. More gifting. Discover what your circle loves, chat anonymously, exchange clues, and experience a digital Secret Santa grand reveal.",
+  "name": "Tolaram Secret Santa 2026",
+  "short_name": "Tolaram Santa",
+  "description": "Tolaram Secret Santa 2026 — Discover gift vibes, chat anonymously, trade clues, and celebrate the Christmas Grand Reveal.",
   "start_url": "/home",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FFF9F0",
-  "theme_color": "#193E35",
-  "categories": ["social", "lifestyle", "shopping"],
+  "background_color": "#FFF8F7",
+  "theme_color": "#991B1B",
+  "categories": [
+    "social",
+    "lifestyle",
+    "shopping"
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -34,20 +38,5 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ],
-  "shortcuts": [
-    {
-      "name": "Discover Your Vibe",
-      "short_name": "Discover",
-      "url": "/discover",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Create a Circle",
-      "short_name": "New Circle",
-      "url": "/events/new",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
-    }
   ]
 }
-

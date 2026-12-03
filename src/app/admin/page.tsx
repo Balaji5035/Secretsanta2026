@@ -112,8 +112,8 @@ export default function AdminPortalPage() {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <Link href="/home" className="text-xs font-medium text-forest-700 hover:underline">
-              ← Back to likewise.
+            <Link href="/events/evt-christmas-2026/organiser" className="text-xs font-medium text-forest-700 hover:underline">
+              ← Back to Admin Control Center
             </Link>
             <h1 className="font-serif text-3xl font-bold text-forest-700 mt-1 flex items-center gap-2">
               <Shield className="h-7 w-7 text-festive-gold" /> Platform Administration

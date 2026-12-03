@@ -3,6 +3,7 @@ import {
   awardPointsIdempotent,
   createNotification,
   getDb,
+  isPersistentRemoteStoreConfigured,
   newId,
   persistDb,
   withEventDrawLock,
@@ -11,7 +12,9 @@ import {
   generateAnonymousIdentifier,
   generateInviteToken,
   generateJoinCode,
+  hashDevPassword,
   hashToken,
+  verifyDevPassword,
 } from "@/lib/security/crypto";
 import {
   sanitizePlainText,
@@ -657,10 +660,12 @@ export function validateDrawService(
   const event = db.events.find((e) => e.id === eventId);
   if (!event) throw new ServiceError("Event not found.", 404);
 
+  const excludeOrganiser = Boolean(event.configuration.exclude_organiser_from_draw);
   const eligibleMembers = db.event_members.filter(
     (m) =>
       m.event_id === eventId &&
-      (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED")
+      (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED") &&
+      (!excludeOrganiser || m.role !== "ORGANISER")
   );
   const exclusions = db.matching_exclusions
     .filter((ex) => ex.event_id === eventId)
@@ -712,10 +717,12 @@ export async function executeAndPublishDrawService(
       );
     }
 
+    const excludeOrganiser = Boolean(event.configuration.exclude_organiser_from_draw);
     const eligibleMembers = db.event_members.filter(
       (m) =>
         m.event_id === eventId &&
-        (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED")
+        (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED") &&
+        (!excludeOrganiser || m.role !== "ORGANISER")
     );
 
     const exclusions = db.matching_exclusions
@@ -1697,8 +1704,14 @@ export function getOrganiserDashboardService(eventId: string, actorId: string) {
   const event = db.events.find((e) => e.id === eventId);
   if (!event) throw new ServiceError("Event not found.", 404);
 
+  const excludeOrganiser = Boolean(event.configuration.exclude_organiser_from_draw);
   const members = db.event_members
-    .filter((m) => m.event_id === eventId && m.membership_status !== "REMOVED")
+    .filter(
+      (m) =>
+        m.event_id === eventId &&
+        m.membership_status !== "REMOVED" &&
+        (!excludeOrganiser || m.role !== "ORGANISER")
+    )
     .map((m) => {
       const profile = db.profiles.find((p) => p.id === m.user_id);
       const wishlistCount = db.wishlist_items.filter(
@@ -1710,6 +1723,7 @@ export function getOrganiserDashboardService(eventId: string, actorId: string) {
       return {
         member_id: m.id,
         user_id: m.user_id,
+        username: profile?.username ?? profile?.email ?? "",
         display_name: profile?.display_name ?? "Participant",
         avatar_url: profile?.avatar_url ?? null,
         role: m.role,
@@ -1793,6 +1807,32 @@ export function getOrganiserDashboardService(eventId: string, actorId: string) {
     .filter((a) => a.event_id === eventId)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
+  // Admin match & gift accountability tracker (only when explicitly enabled on event)
+  const matchesTracker = event.configuration.admin_can_view_matches
+    ? activeAssignments.map((a) => {
+        const santaMem = db.event_members.find((m) => m.id === a.santa_member_id);
+        const recMem = db.event_members.find((m) => m.id === a.recipient_member_id);
+        const santaProfile = santaMem
+          ? db.profiles.find((p) => p.id === santaMem.user_id)
+          : null;
+        const recProfile = recMem
+          ? db.profiles.find((p) => p.id === recMem.user_id)
+          : null;
+        const gp = db.gift_progress.find((g) => g.assignment_id === a.id);
+        return {
+          assignment_id: a.id,
+          santa_user_id: santaProfile?.id ?? "",
+          santa_name: santaProfile?.display_name ?? "Participant",
+          santa_username: santaProfile?.username ?? "",
+          recipient_name: recProfile?.display_name ?? "Participant",
+          recipient_username: recProfile?.username ?? "",
+          viewed_assignment: a.first_viewed_at !== null,
+          gift_status: (gp?.status ?? "NOT_STARTED") as GiftProgressStatus,
+          progress_updated_at: gp?.updated_at ?? a.created_at,
+        };
+      })
+    : undefined;
+
   return {
     event,
     participants: members,
@@ -1819,7 +1859,89 @@ export function getOrganiserDashboardService(eventId: string, actorId: string) {
       total_challenge_completions: totalChallengeCompletions,
     },
     announcements,
+    ...(matchesTracker !== undefined ? { matches_tracker: matchesTracker } : {}),
+    persistent_storage_configured: isPersistentRemoteStoreConfigured(),
   };
+}
+
+// ----------------------------------------------------------------------------
+// Admin-Level Password Reset & Participant Self-Service Password Change
+// ----------------------------------------------------------------------------
+
+export function adminResetUserPasswordService(
+  actorId: string,
+  targetUserId: string,
+  newPassword: string
+) {
+  requireAdmin(actorId);
+  const trimmed = newPassword.trim();
+  if (trimmed.length < 6) {
+    throw new ServiceError("New password must be at least 6 characters long.", 400);
+  }
+
+  const db = getDb();
+  const target = db.profiles.find((p) => p.id === targetUserId);
+  if (!target) throw new ServiceError("User account not found.", 404);
+
+  target.dev_password_hash = hashDevPassword(trimmed);
+  target.updated_at = new Date().toISOString();
+  persistDb(db);
+
+  createNotification({
+    userId: target.id,
+    type: "PASSWORD_RESET",
+    title: "Your password was reset by Admin",
+    body: "You can now sign in with the new password provided by your Tolaram Secret Santa Admin.",
+    deepLink: "/profile",
+  });
+
+  appendAuditLog({
+    actorId,
+    action: "ADMIN_PASSWORD_RESET",
+    resourceType: "profiles",
+    resourceId: target.id,
+  });
+
+  return {
+    user_id: target.id,
+    username: target.username ?? target.email ?? "",
+    display_name: target.display_name,
+    reset: true,
+  };
+}
+
+export function changeOwnPasswordService(
+  actorId: string,
+  currentPassword: string,
+  newPassword: string
+) {
+  const trimmed = newPassword.trim();
+  if (trimmed.length < 6) {
+    throw new ServiceError("New password must be at least 6 characters long.", 400);
+  }
+  const db = getDb();
+  const profile = db.profiles.find((p) => p.id === actorId);
+  if (!profile) throw new ServiceError("Account not found.", 404);
+
+  if (
+    profile.dev_password_hash &&
+    !verifyDevPassword(currentPassword, profile.dev_password_hash)
+  ) {
+    throw new ServiceError("Current password is incorrect.", 401);
+  }
+
+  profile.dev_password_hash = hashDevPassword(trimmed);
+  profile.updated_at = new Date().toISOString();
+  persistDb(db);
+
+  appendAuditLog({
+    actorId,
+    action: "USER_PASSWORD_CHANGED",
+    resourceType: "profiles",
+    resourceId: profile.id,
+  });
+
+  return { changed: true };
 }
 
 // ----------------------------------------------------------------------------

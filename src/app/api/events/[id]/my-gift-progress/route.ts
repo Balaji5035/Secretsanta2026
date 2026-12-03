@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import { giftProgressSchema } from "@/lib/validation/schemas";
 import {
   getMyRecipientService,
@@ -45,6 +46,7 @@ export async function PATCH(
       profile.id,
       parsed.data.status
     );
+    await saveDb();
     return jsonOk({ progress });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

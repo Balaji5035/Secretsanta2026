@@ -5,6 +5,7 @@ import {
   createNotification,
   getDb,
   persistDb,
+  saveDb,
 } from "@/lib/db/store";
 import { updateEventSchema } from "@/lib/validation/schemas";
 import {
@@ -172,6 +173,7 @@ export async function PATCH(
       resourceType: "events",
       resourceId: id,
     });
+    await saveDb();
 
     return jsonOk({ event });
   } catch (err) {

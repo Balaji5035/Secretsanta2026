@@ -32,7 +32,7 @@ export function JoinCodeInlineForm() {
         type="text"
         value={code}
         onChange={(e) => setCode(e.target.value)}
-        placeholder="Have a join code? e.g. SANTA-2026"
+        placeholder="Have a join code? e.g. TOLARAM-2026"
         className="flex-1 bg-transparent px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none"
       />
       <Button type="submit" size="sm" variant="secondary">

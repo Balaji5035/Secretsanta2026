@@ -5,6 +5,7 @@ import { beforeEach, describe, it } from "node:test";
 import { awardPointsIdempotent, getDb, resetTestDb } from "@/lib/db/store";
 import {
   acceptInvitationService,
+  adminResetUserPasswordService,
   createEventService,
   createInvitationService,
   deleteAccountService,
@@ -22,7 +23,8 @@ import {
   submitSantaGuessService,
   transitionEventStatusService,
 } from "@/lib/services/likewise-service";
-import { DEMO_INVITE_TOKEN_OPEN } from "@/lib/db/demo-seed";
+import { buildCleanChristmasState, CLEAN_EVENT_ID, DEMO_INVITE_TOKEN_OPEN } from "@/lib/db/demo-seed";
+import { verifyDevPassword } from "@/lib/security/crypto";
 
 process.env.VITEST = "1";
 process.env.APPLICATION_ENVIRONMENT = "development";
@@ -217,5 +219,69 @@ describe("Security, Assignment Confidentiality & Multi-Event Isolation (BRD Sect
     assert.equal(enableMatches.length, 32);
     assert.doesNotMatch(rlsSql, /CREATE POLICY.*ON public\.assignments/i);
     assert.doesNotMatch(rlsSql, /CREATE POLICY.*ON public\.conversation_members/i);
+  });
+
+  it("excludes Admin from Tolaram Secret Santa draw, exposes match tracker to Admin, and enforces Admin-only password reset", async () => {
+    const clean = buildCleanChristmasState();
+    resetTestDb(clean);
+
+    // Add 3 real participants
+    const now = new Date().toISOString();
+    for (const [id, name] of [
+      ["p1", "Alice"],
+      ["p2", "Bob"],
+      ["p3", "Charlie"],
+    ]) {
+      clean.profiles.push({
+        id,
+        auth_user_id: `auth-${id}`,
+        username: name.toLowerCase(),
+        display_name: name,
+        avatar_url: null,
+        nickname: name,
+        bio: null,
+        country_code: null,
+        currency_code: "INR",
+        timezone: "Asia/Kolkata",
+        privacy_settings: clean.profiles[0].privacy_settings,
+        onboarding_completed: true,
+        is_suspended: false,
+        created_at: now,
+        updated_at: now,
+      });
+      clean.event_members.push({
+        id: `mem-${id}`,
+        event_id: CLEAN_EVENT_ID,
+        user_id: id,
+        role: "PARTICIPANT",
+        membership_status: "CONFIRMED",
+        joined_at: now,
+        confirmed_at: now,
+        discovery_completed: true,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+
+    const draw = await executeAndPublishDrawService(CLEAN_EVENT_ID, "prof-admin", true);
+    // Only the 3 participants are matched; Admin is excluded!
+    assert.equal(draw.participant_count, 3);
+
+    const dash = getOrganiserDashboardService(CLEAN_EVENT_ID, "prof-admin");
+    assert.equal(dash.participants.length, 3);
+    assert.equal(dash.matches_tracker?.length, 3);
+    assert.ok(dash.matches_tracker?.every((m) => m.santa_user_id !== "prof-admin"));
+
+    // Non-admin cannot reset passwords
+    assert.throws(
+      () => adminResetUserPasswordService("p1", "p2", "NewPass@2026"),
+      /restricted/i
+    );
+
+    // Admin can reset a participant's password
+    const resetRes = adminResetUserPasswordService("prof-admin", "p1", "Tolaram@9999");
+    assert.equal(resetRes.reset, true);
+    const alice = clean.profiles.find((p) => p.id === "p1")!;
+    assert.equal(verifyDevPassword("Tolaram@9999", alice.dev_password_hash), true);
   });
 });

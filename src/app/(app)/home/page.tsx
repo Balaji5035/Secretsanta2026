@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Camera,
@@ -10,8 +11,6 @@ import {
   Gift,
   MessageCircle,
   Search,
-  Settings,
-  Shield,
   Sparkles,
 } from "lucide-react";
 import {
@@ -22,6 +21,7 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { Countdown } from "@/components/features/Countdown";
+import { SantaEmblem } from "@/components/features/ChristmasEffects";
 import { EVENT_STATUS_LABELS, hasActiveAssignments } from "@/lib/domain/event-lifecycle";
 import { formatBudgetRange } from "@/lib/utils/format";
 import type { EventRecord, Profile } from "@/types/domain";
@@ -32,9 +32,12 @@ interface EventWithMeta extends EventRecord {
   unread_messages: number;
 }
 
+/**
+ * Participant Home Dashboard — Admin is automatically routed to their dedicated Admin Control Center.
+ */
 export default function HomePage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [christmasEvent, setChristmasEvent] = useState<EventWithMeta | null>(null);
   const [serverNow, setServerNow] = useState<string | undefined>();
   const [discoveryStats, setDiscoveryStats] = useState({
@@ -52,23 +55,27 @@ export default function HomePage() {
           fetch("/api/events", { cache: "no-store" }),
           fetch("/api/discovery/cards", { cache: "no-store" }),
         ]);
-        if (pRes.ok) {
-          const pd = await pRes.json();
-          setProfile(pd.profile);
-          setIsAdmin(Boolean(pd.is_admin));
-        }
+
+        let mainEventId = "evt-christmas-2026";
         if (eRes.ok) {
           const ed = await eRes.json();
           const list: EventWithMeta[] = ed.events || [];
-          // Always focus on the primary Christmas Secret Santa event
           const main =
-            list.find((e) => e.id === "evt-christmas-2026") ||
-            list.find((e) => e.status === "REVEALED") ||
-            list[0] ||
-            null;
+            list.find((e) => e.id === "evt-christmas-2026") || list[0] || null;
           setChristmasEvent(main);
+          if (main) mainEventId = main.id;
           setServerNow(ed.server_now);
         }
+
+        if (pRes.ok) {
+          const pd = await pRes.json();
+          if (pd.is_admin) {
+            router.replace(`/events/${mainEventId}/organiser`);
+            return;
+          }
+          setProfile(pd.profile);
+        }
+
         if (dRes.ok) {
           const dd = await dRes.json();
           setDiscoveryStats({
@@ -82,17 +89,13 @@ export default function HomePage() {
       }
     }
     load();
-  }, []);
+  }, [router]);
 
   if (loading) {
     return (
       <div className="space-y-5">
         <Skeleton className="h-12 w-64" />
         <Skeleton className="h-48 w-full" />
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Skeleton className="h-32" />
-          <Skeleton className="h-32" />
-        </div>
       </div>
     );
   }
@@ -102,56 +105,30 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      {/* Warm Festive Greeting */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-festive-red">
-            🎄 Christmas Secret Santa 2026
-          </p>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-forest-700 dark:text-cream mt-1">
-            Merry Christmas, {profile?.display_name?.split(" ")[0] || "Friend"}!
-          </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <SantaEmblem size="md" />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-forest-600">
+              ❄️ Tolaram Secret Santa 2026
+            </p>
+            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-forest-700 dark:text-cream">
+              Ho Ho Ho, {profile?.display_name?.split(" ")[0] || "Friend"}!
+            </h1>
+          </div>
         </div>
-        <Badge tone={isAdmin ? "gold" : "forest"}>
-          {isAdmin ? "Admin / Organiser" : "Secret Santa Joinee"}
-        </Badge>
+        <Badge tone="forest">Secret Santa Participant 🎄</Badge>
       </div>
 
-      {/* Admin Quick Bar (Visible ONLY to Admin) */}
-      {isAdmin && christmasEvent && (
-        <Card warm className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-festive-gold/50">
-          <div className="space-y-0.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-forest-700">
-              Admin Controls
-            </p>
-            <p className="text-sm text-ink">
-              Manage participants, exclusions, run/reset the draw, or trigger the Christmas Grand Reveal.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <Link href={`/events/${eventId}/organiser`}>
-              <Button size="sm" variant="gold">
-                <Settings className="h-4 w-4" /> Manage Draw & Reveal
-              </Button>
-            </Link>
-            <Link href="/admin">
-              <Button size="sm" variant="secondary">
-                <Shield className="h-4 w-4" /> Admin Portal
-              </Button>
-            </Link>
-          </div>
-        </Card>
-      )}
-
-      {/* Main Christmas Secret Santa Hero Card */}
+      {/* Main Christmas Hero Banner */}
       {christmasEvent && (
-        <div className="rounded-3xl bg-forest-700 text-cream p-6 shadow-elevated grid md:grid-cols-12 gap-6 items-center">
+        <div className="rounded-3xl bg-gradient-to-br from-forest-700 via-forest-800 to-forest-900 text-white p-6 shadow-elevated grid md:grid-cols-12 gap-6 items-center border-2 border-festive-gold/40">
           <div className="md:col-span-7 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge className="bg-festive-gold/25 text-festive-gold">
                 {EVENT_STATUS_LABELS[christmasEvent.status]?.label}
               </Badge>
-              <Badge className="bg-white/15 text-cream">
+              <Badge className="bg-white/15 text-white">
                 Budget:{" "}
                 {formatBudgetRange(
                   christmasEvent.minimum_budget,
@@ -165,13 +142,10 @@ export default function HomePage() {
               {christmasEvent.status === "REVEALED"
                 ? "Grand Reveal is LIVE! Unwrap your Santa 🎁"
                 : drawn
-                  ? "Your Secret Santa mission is waiting."
-                  : "Get ready for the Christmas Secret Draw!"}
+                  ? "Your Tolaram Secret Mission is waiting! 🎅"
+                  : "Registration is open — swipe your gift vibe!"}
             </h2>
-            <p className="text-sm text-cream/85">
-              {christmasEvent.participant_count} participants in the exchange ·{" "}
-              {christmasEvent.description}
-            </p>
+            <p className="text-sm text-white/85">{christmasEvent.description}</p>
 
             <div className="flex flex-wrap gap-2.5 pt-1">
               {christmasEvent.status === "REVEALED" ? (
@@ -184,7 +158,7 @@ export default function HomePage() {
                 <>
                   <Link href={`/events/${eventId}/mission`}>
                     <Button variant="gold">
-                      View My Secret Mission <ArrowRight className="h-4 w-4" />
+                      Open Secret Mission <ArrowRight className="h-4 w-4" />
                     </Button>
                   </Link>
                   <Link href={`/events/${eventId}/chat`}>
@@ -194,7 +168,7 @@ export default function HomePage() {
                     >
                       <MessageCircle className="h-4 w-4" /> Anonymous Chat
                       {christmasEvent.unread_messages > 0 && (
-                        <span className="ml-1 rounded-full bg-festive-red px-2 py-0.5 text-[11px]">
+                        <span className="ml-1 rounded-full bg-festive-gold text-forest-900 px-2 py-0.5 text-[11px] font-bold">
                           {christmasEvent.unread_messages}
                         </span>
                       )}
@@ -215,13 +189,13 @@ export default function HomePage() {
             <Countdown
               targetIso={drawn ? christmasEvent.reveal_at : christmasEvent.draw_at}
               serverNowIso={serverNow}
-              label={drawn ? "Countdown to Christmas Reveal" : "Countdown to Secret Draw"}
+              label={drawn ? "Countdown to Grand Reveal" : "Countdown to Secret Draw"}
             />
           </div>
         </div>
       )}
 
-      {/* Simple 6-Tile Christmas Secret Santa Menu */}
+      {/* Participant 6-Card Journey */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <Link href="/discover" className="group block">
           <Card className="h-full space-y-3 group-hover:shadow-elevated transition-all">
@@ -253,21 +227,21 @@ export default function HomePage() {
             <div>
               <h3 className="font-serif text-xl font-bold text-ink">2. My Wishlist</h3>
               <p className="text-xs text-ink-muted mt-1">
-                Add gift ideas, links, favourite colours, and things you don’t want.
+                Add gift ideas, links, favourite colours, and things to avoid.
               </p>
             </div>
           </Card>
         </Link>
 
         <Link href={`/events/${eventId}/mission`} className="group block">
-          <Card className="h-full space-y-3 group-hover:shadow-elevated transition-all border-festive-gold/40">
-            <div className="h-10 w-10 rounded-2xl bg-festive-gold/20 text-forest-800 flex items-center justify-center">
+          <Card className="h-full space-y-3 group-hover:shadow-elevated transition-all border-festive-gold/50">
+            <div className="h-10 w-10 rounded-2xl bg-festive-gold/25 text-forest-800 flex items-center justify-center">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
               <h3 className="font-serif text-xl font-bold text-ink">3. My Secret Mission</h3>
               <p className="text-xs text-ink-muted mt-1">
-                See who you’re gifting, tailored gift ideas, and track your gift prep.
+                See who you’re gifting, tailored ideas, and update your gift delivery status!
               </p>
             </div>
           </Card>
@@ -289,7 +263,7 @@ export default function HomePage() {
 
         <Link href={`/events/${eventId}/mystery`} className="group block">
           <Card className="h-full space-y-3 group-hover:shadow-elevated transition-all">
-            <div className="h-10 w-10 rounded-2xl bg-festive-red/15 text-festive-red flex items-center justify-center">
+            <div className="h-10 w-10 rounded-2xl bg-forest-700/10 text-forest-700 flex items-center justify-center">
               <Search className="h-5 w-5" />
             </div>
             <div>
@@ -303,7 +277,7 @@ export default function HomePage() {
 
         <Link href={`/events/${eventId}/challenges`} className="group block">
           <Card className="h-full space-y-3 group-hover:shadow-elevated transition-all">
-            <div className="h-10 w-10 rounded-2xl bg-festive-red/15 text-festive-red flex items-center justify-center">
+            <div className="h-10 w-10 rounded-2xl bg-forest-700/10 text-forest-700 flex items-center justify-center">
               <Flame className="h-5 w-5" />
             </div>
             <div>
@@ -311,22 +285,22 @@ export default function HomePage() {
                 6. Challenges & Leaderboard
               </h3>
               <p className="text-xs text-ink-muted mt-1">
-                Play daily Christmas prompts and see who leads the festive board.
+                Play daily Christmas prompts and climb the festive leaderboard.
               </p>
             </div>
           </Card>
         </Link>
       </div>
 
-      {/* Grand Reveal & Memories Strip */}
+      {/* Reveal & Memories Strip */}
       <div className="grid sm:grid-cols-2 gap-4">
         <Link href={`/events/${eventId}/reveal`} className="block">
           <Card warm className="flex items-center justify-between gap-4 hover:shadow-elevated transition-all">
             <div>
-              <p className="text-xs font-semibold text-festive-red uppercase tracking-wider">
+              <p className="text-xs font-semibold text-forest-600 uppercase tracking-wider">
                 Christmas Finale
               </p>
-              <h3 className="font-serif text-xl font-bold text-ink">Grand Reveal</h3>
+              <h3 className="font-serif text-xl font-bold text-ink">Grand Reveal 🎁</h3>
               <p className="text-xs text-ink-muted">
                 Unwrap your digital gift box when reveal opens.
               </p>

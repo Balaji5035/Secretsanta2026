@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import {
   executeAndPublishDrawService,
   ServiceError,
@@ -17,6 +18,7 @@ export async function POST(
 
   try {
     const result = await executeAndPublishDrawService(id, profile.id, publish);
+    await saveDb();
     return jsonOk(result, 201);
   } catch (err) {
     if (err instanceof ServiceError) {

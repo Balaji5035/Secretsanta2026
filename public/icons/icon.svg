@@ -1,10 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#193E35"/>
-  <rect x="44" y="44" width="424" height="424" rx="84" stroke="#D4A85D" stroke-opacity="0.35" stroke-width="6"/>
-  <path d="M168 232h176v126a26 26 0 0 1-26 26H194a26 26 0 0 1-26-26V232Z" fill="#FFF9F0"/>
-  <rect x="148" y="192" width="216" height="48" rx="14" fill="#F2E8D5"/>
-  <rect x="240" y="192" width="32" height="192" fill="#C94C4C"/>
-  <path d="M256 192c-16-42-68-46-68-14 0 22 30 22 68 14Zm0 0c16-42 68-46 68-14 0 22-30 22-68 14Z" fill="#D4A85D"/>
-  <circle cx="372" cy="140" r="14" fill="#D4A85D"/>
+  <rect width="512" height="512" rx="112" fill="#991B1B"/>
+  <rect x="44" y="44" width="424" height="424" rx="84" stroke="#F0BE5B" stroke-opacity="0.45" stroke-width="6"/>
+  <!-- Santa Hat -->
+  <path d="M138 242 C175 110, 320 96, 378 214 L138 242 Z" fill="#DC2626"/>
+  <rect x="122" y="218" width="268" height="46" rx="23" fill="#FFF8F7"/>
+  <circle cx="386" cy="208" r="28" fill="#FFF8F7"/>
+  <!-- Gift Box -->
+  <path d="M174 282h164v96a22 22 0 0 1-22 22H196a22 22 0 0 1-22-22v-96Z" fill="#FFF8F7"/>
+  <rect x="242" y="282" width="28" height="118" fill="#E5A93C"/>
+  <!-- Snowflakes -->
+  <circle cx="120" cy="126" r="10" fill="#FFF8F7" fill-opacity="0.8"/>
+  <circle cx="394" cy="116" r="8" fill="#F0BE5B" fill-opacity="0.9"/>
+  <circle cx="110" cy="346" r="7" fill="#FFF8F7" fill-opacity="0.7"/>
 </svg>
-

@@ -13,7 +13,7 @@ import {
   isProductionEnvironment,
   isSupabaseConfigured,
 } from "@/lib/auth/supabase";
-import { getDb, newId, persistDb } from "@/lib/db/store";
+import { hydrateDb, newId, saveDb } from "@/lib/db/store";
 import { hashDevPassword, verifyDevPassword } from "@/lib/security/crypto";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
     return jsonError("Development authentication is disabled in production.", 403);
   }
 
-  const db = getDb();
+  const db = await hydrateDb();
   let targetProfile: Profile | undefined;
 
   if (action === "password_login") {
@@ -122,7 +122,9 @@ export async function POST(req: NextRequest) {
     }
 
     const exists = db.profiles.some(
-      (p) => p.username?.toLowerCase() === username || p.email?.toLowerCase() === `${username}@likewise.christmas`
+      (p) =>
+        p.username?.toLowerCase() === username ||
+        p.email?.toLowerCase() === `${username}@tolaram.christmas`
     );
     if (exists) {
       return jsonError("That username is already taken. Try signing in instead.", 409);
@@ -133,7 +135,7 @@ export async function POST(req: NextRequest) {
       id: newId("prof"),
       auth_user_id: newId("auth"),
       username,
-      email: `${username}@likewise.christmas`,
+      email: `${username}@tolaram.christmas`,
       dev_password_hash: hashDevPassword(password),
       display_name: displayName,
       avatar_url: null,
@@ -173,7 +175,7 @@ export async function POST(req: NextRequest) {
         updated_at: now,
       });
     }
-    persistDb(db);
+    await saveDb();
   } else {
     return jsonError("Unsupported authentication action.", 400);
   }

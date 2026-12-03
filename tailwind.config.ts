@@ -10,18 +10,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Festive Tolaram Christmas Red primary palette
         forest: {
           DEFAULT: "var(--color-primary)",
-          50: "#EEF5F2",
-          100: "#D5E8E0",
-          200: "#ACD1C2",
-          300: "#7EB5A0",
-          400: "#4F957A",
-          500: "#397B60",
-          600: "#2B604B",
-          700: "#193E35",
-          800: "#122E27",
-          900: "#0B1E19",
+          50: "#FEF2F2",
+          100: "#FEE2E2",
+          200: "#FECACA",
+          300: "#FCA5A5",
+          400: "#F87171",
+          500: "#DC2626",
+          600: "#B91C1C",
+          700: "#991B1B",
+          800: "#7F1D1D",
+          900: "#450A0A",
         },
         cream: {
           DEFAULT: "var(--color-bg)",
@@ -31,6 +32,7 @@ const config: Config = {
         festive: {
           red: "var(--color-accent-red)",
           gold: "var(--color-accent-gold)",
+          pine: "#166534",
         },
         ink: {
           DEFAULT: "var(--color-text-primary)",
@@ -47,9 +49,9 @@ const config: Config = {
         "3xl": "1.75rem",
       },
       boxShadow: {
-        soft: "0 4px 20px -2px rgba(25, 62, 53, 0.08)",
-        elevated: "0 12px 32px -4px rgba(25, 62, 53, 0.14)",
-        gold: "0 6px 24px -4px rgba(212, 168, 93, 0.35)",
+        soft: "0 4px 20px -2px rgba(153, 27, 27, 0.10)",
+        elevated: "0 12px 32px -4px rgba(153, 27, 27, 0.18)",
+        gold: "0 6px 24px -4px rgba(217, 155, 38, 0.42)",
       },
     },
   },
@@ -57,4 +59,3 @@ const config: Config = {
 };
 
 export default config;
-

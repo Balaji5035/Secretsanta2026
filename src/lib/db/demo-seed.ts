@@ -80,13 +80,13 @@ export const DEMO_JOIN_CODE_STUDIO = "GIFT-2026";
 export const DEMO_INVITE_TOKEN_OPEN = "demo-family-circle-open-2026";
 export const DEMO_JOIN_CODE_OPEN = "COZY-2026";
 export const CLEAN_EVENT_ID = "evt-christmas-2026";
-export const CLEAN_INVITE_TOKEN = "christmas-secret-santa-2026";
-export const CLEAN_JOIN_CODE = "SANTA-2026";
+export const CLEAN_INVITE_TOKEN = "tolaram-secret-santa-2026";
+export const CLEAN_JOIN_CODE = "TOLARAM-2026";
 
 /**
- * Clean, zero-fake-data starting state for real Christmas Secret Santa 2026 deployments.
- * Contains ONLY the Admin account, 1 open Christmas Secret Santa 2026 event,
- * and the gift discovery catalog (no fake participants, chats, clues, or draws).
+ * Clean, zero-fake-data starting state for Tolaram Secret Santa 2026.
+ * Contains ONLY the Admin account (excluded from draw), 1 open Tolaram Secret Santa
+ * event, and the gift discovery catalog (no fake participants, chats, clues, or draws).
  */
 export function buildCleanChristmasState(): DatabaseState {
   const now = new Date();
@@ -95,7 +95,7 @@ export function buildCleanChristmasState(): DatabaseState {
 
   const adminUsername = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || "SantaAdmin@2026";
-  const adminDisplayName = process.env.ADMIN_DISPLAY_NAME || "Santa Admin";
+  const adminDisplayName = process.env.ADMIN_DISPLAY_NAME || "Tolaram Santa Admin";
   const adminId = "prof-admin";
   const nowIso = now.toISOString();
 
@@ -104,12 +104,12 @@ export function buildCleanChristmasState(): DatabaseState {
       id: adminId,
       auth_user_id: "auth-admin",
       username: adminUsername,
-      email: `${adminUsername}@likewise.christmas`,
+      email: `${adminUsername}@tolaram.christmas`,
       dev_password_hash: hashDevPassword(adminPassword),
       display_name: adminDisplayName,
       avatar_url: null,
       nickname: "Admin",
-      bio: "Christmas Secret Santa 2026 Organiser",
+      bio: "Tolaram Secret Santa 2026 Administrator",
       country_code: null,
       currency_code: "INR",
       timezone: "UTC",
@@ -132,12 +132,12 @@ export function buildCleanChristmasState(): DatabaseState {
     {
       id: CLEAN_EVENT_ID,
       owner_id: adminId,
-      name: "Christmas Secret Santa 2026 — Secretly Yours",
+      name: "Tolaram Secret Santa 2026",
       description:
-        "Welcome to our Christmas Secret Santa! Sign up, swipe your gift vibe, add your wishlist, and get ready for the Secret Draw.",
+        "Ho Ho Ho! Welcome to Tolaram Secret Santa 2026. Sign up, swipe your gift vibe, add your wishlist, and get ready for the Christmas Secret Draw!",
       cover_image_url: null,
       event_type: "SECRET_SANTA",
-      theme: "secretly-yours",
+      theme: "tolaram-red-snow",
       currency_code: "INR",
       minimum_budget: 500,
       maximum_budget: 2000,
@@ -162,11 +162,13 @@ export function buildCleanChristmasState(): DatabaseState {
         reveal_mode: "INDIVIDUAL",
         prevent_reciprocal: true,
         min_participants: 3,
-        organisation_name: "Christmas Secret Santa 2026",
+        organisation_name: "Tolaram",
         additional_instructions:
-          "Complete your gift vibe cards and wishlist before the Secret Draw!",
+          "Complete your gift vibe cards and wishlist before the Secret Draw, and mark your gift delivered once exchanged!",
         clue_count: 3,
         clue_release_mode: "MANUAL",
+        exclude_organiser_from_draw: true,
+        admin_can_view_matches: true,
       },
       created_at: nowIso,
       updated_at: nowIso,
@@ -190,12 +192,24 @@ export function buildCleanChristmasState(): DatabaseState {
 
   const event_invitations: EventInvitation[] = [
     {
-      id: "inv-christmas-2026",
+      id: "inv-tolaram-2026",
       event_id: CLEAN_EVENT_ID,
       token_hash: hashToken(CLEAN_INVITE_TOKEN),
       join_code_hash: hashToken(CLEAN_JOIN_CODE),
       created_by: adminId,
-      expires_at: iso(30),
+      expires_at: iso(45),
+      revoked_at: null,
+      maximum_uses: 500,
+      usage_count: 0,
+      created_at: nowIso,
+    },
+    {
+      id: "inv-santa-alias-2026",
+      event_id: CLEAN_EVENT_ID,
+      token_hash: hashToken("christmas-secret-santa-2026"),
+      join_code_hash: hashToken("SANTA-2026"),
+      created_by: adminId,
+      expires_at: iso(45),
       revoked_at: null,
       maximum_uses: 500,
       usage_count: 0,

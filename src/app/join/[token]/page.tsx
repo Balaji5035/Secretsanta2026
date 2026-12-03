@@ -92,7 +92,7 @@ export default function JoinEventPage({
               <Gift className="h-5 w-5" />
             </div>
             <span className="font-serif text-2xl font-bold text-forest-700">
-              likewise.
+              🎅 Tolaram Secret Santa
             </span>
           </Link>
         </div>

@@ -5,12 +5,16 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Bell,
+  Check,
   CheckCircle2,
   Copy,
+  Database,
+  Eye,
+  EyeOff,
+  KeyRound,
   Link2,
   Megaphone,
   RotateCcw,
-  ShieldAlert,
   Shuffle,
   Sparkles,
   Trash2,
@@ -28,15 +32,29 @@ import {
   Skeleton,
   Textarea,
 } from "@/components/ui/primitives";
+import { SantaEmblem } from "@/components/features/ChristmasEffects";
 import { EVENT_STATUS_LABELS, hasActiveAssignments } from "@/lib/domain/event-lifecycle";
 import { SUPPORTED_CURRENCIES } from "@/lib/utils/format";
 import type { EventAnnouncement, EventRecord, GiftProgressStatus } from "@/types/domain";
+
+interface MatchRow {
+  assignment_id: string;
+  santa_user_id: string;
+  santa_name: string;
+  santa_username: string;
+  recipient_name: string;
+  recipient_username: string;
+  viewed_assignment: boolean;
+  gift_status: GiftProgressStatus;
+  progress_updated_at: string;
+}
 
 interface OrganiserData {
   event: EventRecord;
   participants: Array<{
     member_id: string;
     user_id: string;
+    username?: string;
     display_name: string;
     avatar_url: string | null;
     role: string;
@@ -51,12 +69,6 @@ interface OrganiserData {
     giver_name: string;
     excluded_recipient_member_id: string;
     excluded_name: string;
-  }>;
-  invitations: Array<{
-    id: string;
-    expires_at: string;
-    usage_count: number;
-    maximum_uses: number | null;
   }>;
   draw: {
     version_number: number;
@@ -76,7 +88,22 @@ interface OrganiserData {
     total_challenge_completions: number;
   };
   announcements: EventAnnouncement[];
+  matches_tracker?: MatchRow[];
+  persistent_storage_configured?: boolean;
 }
+
+const GIFT_STATUS_BADGE: Record<
+  GiftProgressStatus,
+  { label: string; tone: "red" | "gold" | "forest" | "neutral" }
+> = {
+  NOT_STARTED: { label: "Not Started ⚠️", tone: "red" },
+  EXPLORING_IDEAS: { label: "Exploring Ideas", tone: "red" },
+  GIFT_SELECTED: { label: "Gift Selected", tone: "gold" },
+  GIFT_PURCHASED: { label: "Gift Purchased", tone: "gold" },
+  GIFT_PREPARED: { label: "Wrapped & Prepared", tone: "forest" },
+  READY_FOR_EXCHANGE: { label: "Ready to Give", tone: "forest" },
+  GIFT_DELIVERED: { label: "Gift Delivered ✓", tone: "forest" },
+};
 
 export default function OrganiserDashboardPage({
   params,
@@ -89,6 +116,9 @@ export default function OrganiserDashboardPage({
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Match tracker visibility toggle (so Admin doesn't accidentally expose on screen share)
+  const [showMatches, setShowMatches] = useState(true);
 
   // Exclusions form
   const [giverId, setGiverId] = useState("");
@@ -113,14 +143,23 @@ export default function OrganiserDashboardPage({
     qr: string;
   } | null>(null);
 
-  // Reset confirmation modal
+  // Reset draw confirmation modal
   const [resetModalOpen, setResetModalOpen] = useState(false);
+
+  // Admin Password Reset Modal
+  const [pwResetUser, setPwResetUser] = useState<{
+    user_id: string;
+    display_name: string;
+    username?: string;
+  } | null>(null);
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [resetSuccessInfo, setResetSuccessInfo] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/events/${id}/organiser`, { cache: "no-store" });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Access denied.");
+      if (!res.ok) throw new Error(json.error || "Admin access required.");
       setData(json);
       setEditName(json.event.name || "");
       setEditCurrency(json.event.currency_code || "INR");
@@ -141,7 +180,7 @@ export default function OrganiserDashboardPage({
   const showToast = (msg: string) => {
     setToast(msg);
     setError(null);
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => setToast(null), 4500);
   };
 
   const generateInvite = async (revokeExisting = false) => {
@@ -155,13 +194,16 @@ export default function OrganiserDashboardPage({
       const json = await res.json();
       if (!res.ok) return setError(json.error);
       const url = `${window.location.origin}/join/${json.invitation.token}`;
-      const qr = await QRCode.toDataURL(url, { width: 180 });
+      const qr = await QRCode.toDataURL(url, {
+        width: 180,
+        color: { dark: "#991B1B", light: "#FFF8F7" },
+      });
       setNewInvite({
         token: json.invitation.token,
         joinCode: json.invitation.join_code,
         qr,
       });
-      showToast("Fresh invitation link & code generated.");
+      showToast("Fresh invitation link & QR code generated.");
       await load();
     } finally {
       setBusy(false);
@@ -219,7 +261,9 @@ export default function OrganiserDashboardPage({
       const res = await fetch(`/api/events/${id}/draw/validate`, { method: "POST" });
       const json = await res.json();
       if (json.feasible) {
-        showToast(`Feasible! All ${json.eligible_count} participants can be matched cleanly.`);
+        showToast(
+          `Feasible! All ${json.eligible_count} participants (excluding Admin) can be matched cleanly.`
+        );
       } else {
         setError(json.reason || "Constraints are incompatible.");
       }
@@ -238,7 +282,9 @@ export default function OrganiserDashboardPage({
       });
       const json = await res.json();
       if (!res.ok) return setError(json.error);
-      showToast(`Secret Santa Draw v${json.version_number} sealed & notifications sent!`);
+      showToast(
+        `Tolaram Secret Draw v${json.version_number} sealed for ${json.participant_count} participants!`
+      );
       await load();
     } finally {
       setBusy(false);
@@ -256,7 +302,7 @@ export default function OrganiserDashboardPage({
       const json = await res.json();
       if (!res.ok) return setError(json.error);
       setResetModalOpen(false);
-      showToast("Draw reset & participants notified. Obsolete chats invalidated.");
+      showToast("Draw reset & participants notified.");
       await load();
     } finally {
       setBusy(false);
@@ -286,24 +332,31 @@ export default function OrganiserDashboardPage({
       const res = await fetch(`/api/events/${id}/reveal/start`, { method: "POST" });
       const json = await res.json();
       if (!res.ok) return setError(json.error);
-      showToast("Grand Reveal is now LIVE for all participants!");
+      showToast("Christmas Grand Reveal is now LIVE for all participants!");
       await load();
     } finally {
       setBusy(false);
     }
   };
 
-  const sendReminder = async (kind: "DISCOVERY" | "GIFT_PREPARATION") => {
+  const sendReminder = async (
+    kind: "DISCOVERY" | "GIFT_PREPARATION",
+    targetUserId?: string
+  ) => {
     setBusy(true);
     try {
       const res = await fetch(`/api/events/${id}/reminders`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind }),
+        body: JSON.stringify({ kind, target_user_id: targetUserId }),
       });
       const json = await res.json();
       if (!res.ok) return setError(json.error);
-      showToast(`Reminder sent to ${json.sent_count} participant(s).`);
+      showToast(
+        targetUserId
+          ? "Personal gift nudge sent to that Santa! 🎅"
+          : `Reminder sent to ${json.sent_count} participant(s).`
+      );
     } finally {
       setBusy(false);
     }
@@ -322,7 +375,7 @@ export default function OrganiserDashboardPage({
       if (res.ok) {
         setAnnTitle("");
         setAnnBody("");
-        showToast("Announcement broadcasted to circle!");
+        showToast("Announcement broadcasted to all participants!");
         await load();
       }
     } finally {
@@ -348,8 +401,41 @@ export default function OrganiserDashboardPage({
       });
       const json = await res.json();
       if (!res.ok) return setError(json.error || "Could not save settings.");
-      showToast("Christmas Secret Santa details updated!");
+      showToast("Tolaram Secret Santa details updated!");
       await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const generateTempPassword = () => {
+    const num = Math.floor(1000 + Math.random() * 9000);
+    setNewUserPassword(`Tolaram@${num}`);
+  };
+
+  const handleAdminPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwResetUser || newUserPassword.trim().length < 6) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/users/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: pwResetUser.user_id,
+          new_password: newUserPassword.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not reset password.");
+        return;
+      }
+      setResetSuccessInfo(
+        `Password for ${json.display_name} (@${json.username}) reset to: ${newUserPassword.trim()}`
+      );
+      showToast(`Password updated for ${json.display_name}.`);
     } finally {
       setBusy(false);
     }
@@ -359,91 +445,113 @@ export default function OrganiserDashboardPage({
   if (!data) {
     return (
       <Card className="p-8 text-center space-y-3">
-        <h1 className="font-serif text-2xl font-bold text-festive-red">Organiser Only</h1>
+        <h1 className="font-serif text-2xl font-bold text-festive-red">Admin Only</h1>
         <p className="text-sm text-ink-muted">{error}</p>
-        <Link href={`/events/${id}`}>
-          <Button variant="secondary">Back to Circle</Button>
+        <Link href="/home">
+          <Button variant="secondary">Back to App</Button>
         </Link>
       </Card>
     );
   }
 
-  const { event, participants, exclusions, draw, readiness, analytics } = data;
+  const { event, participants, exclusions, draw, readiness, analytics, matches_tracker } = data;
   const drawn = hasActiveAssignments(event.status);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link
-            href={`/events/${id}`}
-            className="text-xs font-medium text-forest-700 hover:underline"
-          >
-            ← Back to {event.name}
-          </Link>
-          <h1 className="font-serif text-3xl font-bold text-forest-700 dark:text-cream mt-1">
-            Organiser Dashboard
-          </h1>
+        <div className="flex items-center gap-3">
+          <SantaEmblem size="md" />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-forest-600">
+              Admin Workspace · Non-Participant
+            </p>
+            <h1 className="font-serif text-3xl font-bold text-forest-700 dark:text-cream">
+              {event.name}
+            </h1>
+          </div>
         </div>
         <Badge tone={EVENT_STATUS_LABELS[event.status].tone}>
           {EVENT_STATUS_LABELS[event.status].label}
         </Badge>
       </div>
 
-      {/* Privacy Notice for Organiser */}
-      <div className="rounded-2xl bg-forest-700/8 border border-forest-700/15 p-3.5 text-xs text-ink flex items-center gap-2.5">
-        <ShieldAlert className="h-4 w-4 text-forest-700 shrink-0" />
-        <span>
-          <strong>Confidentiality Guarantee:</strong> To keep the magic fair, organisers
-          cannot view individual Santa assignments or private anonymous messages—only aggregate readiness metrics.
-        </span>
-      </div>
+      {/* Vercel Shared Persistence Advisory */}
+      {data.persistent_storage_configured === false && (
+        <div className="rounded-2xl bg-festive-gold/20 border border-festive-gold/50 p-4 text-xs text-ink flex items-start gap-3">
+          <Database className="h-4 w-4 text-forest-700 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold text-forest-800">
+              Important for Vercel Multi-User Persistence:
+            </p>
+            <p className="text-ink-muted mt-0.5 leading-relaxed">
+              No remote database is connected yet. On Vercel serverless, attach a free{" "}
+              <strong>Upstash Redis</strong> store in{" "}
+              <strong>Vercel Dashboard → Storage → Create Database → Upstash Redis</strong>{" "}
+              (it automatically adds <code>KV_REST_API_URL</code> &{" "}
+              <code>KV_REST_API_TOKEN</code>) and redeploy so participants never disappear
+              when events are updated across serverless instances.
+            </p>
+          </div>
+        </div>
+      )}
 
       {toast && (
-        <div role="status" className="rounded-2xl bg-forest-700 text-cream px-4 py-3 text-sm font-medium flex items-center gap-2">
+        <div
+          role="status"
+          className="rounded-2xl bg-forest-700 text-white px-4 py-3 text-sm font-medium flex items-center gap-2"
+        >
           <CheckCircle2 className="h-4 w-4 text-festive-gold" /> {toast}
         </div>
       )}
       {error && (
-        <div role="alert" className="rounded-2xl bg-festive-red/15 text-festive-red px-4 py-3 text-sm font-medium flex items-center gap-2">
+        <div
+          role="alert"
+          className="rounded-2xl bg-festive-red/15 text-festive-red px-4 py-3 text-sm font-medium flex items-center gap-2"
+        >
           <AlertTriangle className="h-4 w-4" /> {error}
         </div>
       )}
 
-      {/* Engagement Analytics KPIs */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="space-y-1">
-          <p className="text-xs text-ink-muted">Participants</p>
+          <p className="text-xs text-ink-muted">Participants (Excl. Admin)</p>
           <p className="font-serif text-3xl font-bold text-forest-700 dark:text-cream">
             {analytics.total_participants}
           </p>
         </Card>
         <Card className="space-y-1">
-          <p className="text-xs text-ink-muted">Discovery Done</p>
+          <p className="text-xs text-ink-muted">Vibe Discovery Done</p>
           <p className="font-serif text-3xl font-bold text-forest-700 dark:text-cream">
             {analytics.discovery_completed_count}/{analytics.total_participants}
           </p>
         </Card>
         <Card className="space-y-1">
-          <p className="text-xs text-ink-muted">Gift Readiness</p>
-          <p className="font-serif text-3xl font-bold text-forest-500">
+          <p className="text-xs text-ink-muted">Gifts Prepared/Given</p>
+          <p className="font-serif text-3xl font-bold text-forest-600">
             {readiness.ready_percentage}%
           </p>
         </Card>
         <Card className="space-y-1">
-          <p className="text-xs text-ink-muted">Anon Messages Sent</p>
+          <p className="text-xs text-ink-muted">Anon Chats Exchanged</p>
           <p className="font-serif text-3xl font-bold text-festive-gold">
             {analytics.total_messages_exchanged}
           </p>
         </Card>
       </div>
 
-      {/* Draw & Lifecycle Controls */}
+      {/* Secret Draw & Lifecycle Controls */}
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-serif text-xl font-bold text-ink">
-            Secret Draw & Event Controls
-          </h2>
+          <div>
+            <h2 className="font-serif text-xl font-bold text-ink">
+              🎅 Secret Draw & Grand Reveal Controls
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Admin is automatically excluded from participating in the draw. Minimum 3 participants required.
+            </p>
+          </div>
           {draw && (
             <Badge tone="gold">
               Draw v{draw.version_number} · {draw.viewed_count}/{draw.total_assignments} opened
@@ -457,7 +565,7 @@ export default function OrganiserDashboardPage({
           {!drawn && (
             <>
               <Button variant="secondary" loading={busy} onClick={validateDraw}>
-                Validate Constraints
+                Validate Participants
               </Button>
               <Button variant="gold" loading={busy} onClick={runDraw}>
                 <Shuffle className="h-4 w-4" /> Seal & Publish Secret Draw
@@ -484,7 +592,7 @@ export default function OrganiserDashboardPage({
                 loading={busy}
                 onClick={() => setResetModalOpen(true)}
               >
-                <RotateCcw className="h-4 w-4" /> Controlled Draw Reset
+                <RotateCcw className="h-4 w-4" /> Reset Draw
               </Button>
             </>
           )}
@@ -494,12 +602,193 @@ export default function OrganiserDashboardPage({
             loading={busy}
             onClick={() => sendReminder(drawn ? "GIFT_PREPARATION" : "DISCOVERY")}
           >
-            <Bell className="h-4 w-4" /> Send Readiness Reminder
+            <Bell className="h-4 w-4" /> Remind All Participants
           </Button>
         </div>
       </Card>
 
-      {/* Customise Event Name, Budget & Reveal Date */}
+      {/* ADMIN-ONLY SECRET MATCHES & GIFT ACCOUNTABILITY TRACKER */}
+      <Card id="matches" warm className="space-y-4 border-forest-700/25">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-ink flex items-center gap-2">
+              <Eye className="h-5 w-5 text-forest-700" /> Secret Matches & Gift Accountability Tracker
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Admin-only view so you can verify every Secret Santa is actively preparing & delivering their gift.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShowMatches((v) => !v)}
+          >
+            {showMatches ? (
+              <>
+                <EyeOff className="h-4 w-4" /> Hide Matches
+              </>
+            ) : (
+              <>
+                <Eye className="h-4 w-4" /> Show Matches
+              </>
+            )}
+          </Button>
+        </div>
+
+        {!matches_tracker || matches_tracker.length === 0 ? (
+          <p className="text-sm text-ink-muted py-2">
+            No active matches yet. Once at least 3 participants sign up and you click{" "}
+            <strong>Seal & Publish Secret Draw</strong>, every Santa → Recipient pairing and gift
+            delivery status will appear here.
+          </p>
+        ) : !showMatches ? (
+          <p className="text-xs text-ink-muted italic">
+            Matches are hidden for privacy while screen-sharing. Click “Show Matches” to inspect.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-forest-700/15 text-ink-muted">
+                  <th className="py-2.5 pr-3 font-semibold">Secret Santa (Giver)</th>
+                  <th className="py-2.5 pr-3 font-semibold">Assigned Recipient</th>
+                  <th className="py-2.5 pr-3 font-semibold">Opened?</th>
+                  <th className="py-2.5 pr-3 font-semibold">Gift Status</th>
+                  <th className="py-2.5 text-right font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-forest-700/10">
+                {matches_tracker.map((row) => {
+                  const badge = GIFT_STATUS_BADGE[row.gift_status];
+                  const needsNudge =
+                    row.gift_status === "NOT_STARTED" ||
+                    row.gift_status === "EXPLORING_IDEAS";
+                  return (
+                    <tr key={row.assignment_id} className="bg-cream-surface/60">
+                      <td className="py-3 pr-3 font-semibold text-ink">
+                        🎅 {row.santa_name}
+                        {row.santa_username && (
+                          <span className="block text-[10px] font-normal text-ink-muted">
+                            @{row.santa_username}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3 text-ink">
+                        🎁 {row.recipient_name}
+                        {row.recipient_username && (
+                          <span className="block text-[10px] text-ink-muted">
+                            @{row.recipient_username}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3">
+                        {row.viewed_assignment ? (
+                          <Badge tone="forest">Viewed</Badge>
+                        ) : (
+                          <Badge tone="red">Not Opened</Badge>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3">
+                        <Badge tone={badge.tone}>{badge.label}</Badge>
+                      </td>
+                      <td className="py-3 text-right">
+                        <Button
+                          size="sm"
+                          variant={needsNudge ? "danger" : "ghost"}
+                          loading={busy}
+                          onClick={() =>
+                            sendReminder("GIFT_PREPARATION", row.santa_user_id)
+                          }
+                        >
+                          Nudge Santa
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {/* Participants & Admin Password Reset */}
+      <Card id="participants" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-ink">
+              Registered Participants & Password Reset ({participants.length})
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Reset any participant’s password if they forget it, or remove participants before the draw.
+            </p>
+          </div>
+        </div>
+
+        {participants.length === 0 ? (
+          <p className="text-sm text-ink-muted py-3">
+            No participants registered yet. Share your link or join code{" "}
+            <strong className="font-mono text-forest-700">TOLARAM-2026</strong> so your team
+            can sign up!
+          </p>
+        ) : (
+          <div className="divide-y divide-forest-700/10">
+            {participants.map((p) => (
+              <div
+                key={p.member_id}
+                className="py-3 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3">
+                  <Avatar name={p.display_name} src={p.avatar_url} size="sm" />
+                  <div>
+                    <p className="text-sm font-semibold text-ink">
+                      {p.display_name}{" "}
+                      {p.username && (
+                        <span className="text-xs font-mono font-normal text-ink-muted">
+                          (@{p.username})
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      {p.discovery_completed ? "✓ Vibe ready" : "○ Vibe pending"} ·{" "}
+                      {p.wishlist_count} wishlist item(s)
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setPwResetUser({
+                        user_id: p.user_id,
+                        display_name: p.display_name,
+                        username: p.username,
+                      });
+                      setNewUserPassword("");
+                      setResetSuccessInfo(null);
+                    }}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" /> Reset Password
+                  </Button>
+                  {!drawn && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-festive-red"
+                      onClick={() => removeParticipant(p.member_id)}
+                    >
+                      <UserMinus className="h-4 w-4" /> Remove
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* Event Settings Editor */}
       <Card className="space-y-4">
         <h2 className="font-serif text-xl font-bold text-ink">
           Christmas Event Settings
@@ -558,12 +847,17 @@ export default function OrganiserDashboardPage({
       {!drawn && (
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-serif text-xl font-bold text-ink flex items-center gap-2">
-              <Link2 className="h-5 w-5 text-forest-600" /> Invite Participants
-            </h2>
+            <div>
+              <h2 className="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <Link2 className="h-5 w-5 text-forest-600" /> Invite Participants
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Default Join Code: <strong className="font-mono text-forest-700">TOLARAM-2026</strong>
+              </p>
+            </div>
             <div className="flex gap-2">
               <Button size="sm" loading={busy} onClick={() => generateInvite(false)}>
-                Generate New Link
+                Generate QR & Link
               </Button>
               <Button
                 size="sm"
@@ -608,7 +902,7 @@ export default function OrganiserDashboardPage({
       )}
 
       {/* Matching Exclusions */}
-      {!drawn && (
+      {!drawn && participants.length >= 2 && (
         <Card className="space-y-4">
           <h2 className="font-serif text-xl font-bold text-ink">
             Matching Exclusions
@@ -623,7 +917,7 @@ export default function OrganiserDashboardPage({
                 onChange={(e) => setGiverId(e.target.value)}
                 className="w-full h-11 rounded-2xl border border-forest-700/15 bg-cream-surface px-3 text-sm"
               >
-                <option value="">Select member...</option>
+                <option value="">Select participant...</option>
                 {participants.map((p) => (
                   <option key={p.member_id} value={p.member_id}>
                     {p.display_name}
@@ -640,7 +934,7 @@ export default function OrganiserDashboardPage({
                 onChange={(e) => setExcludedId(e.target.value)}
                 className="w-full h-11 rounded-2xl border border-forest-700/15 bg-cream-surface px-3 text-sm"
               >
-                <option value="">Select member...</option>
+                <option value="">Select participant...</option>
                 {participants.map((p) => (
                   <option key={p.member_id} value={p.member_id}>
                     {p.display_name}
@@ -688,69 +982,31 @@ export default function OrganiserDashboardPage({
         </Card>
       )}
 
-      {/* Participant Readiness Table */}
-      <Card className="space-y-3">
-        <h2 className="font-serif text-xl font-bold text-ink">
-          Participant Readiness ({participants.length})
-        </h2>
-        <div className="divide-y divide-forest-700/10">
-          {participants.map((p) => (
-            <div
-              key={p.member_id}
-              className="py-3 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3">
-                <Avatar name={p.display_name} src={p.avatar_url} size="sm" />
-                <div>
-                  <p className="text-sm font-semibold text-ink">
-                    {p.display_name}{" "}
-                    {p.role === "ORGANISER" && <Badge tone="gold">Organiser</Badge>}
-                  </p>
-                  <p className="text-xs text-ink-muted">
-                    {p.discovery_completed ? "✓ Discovery done" : "○ Discovery pending"} ·{" "}
-                    {p.wishlist_count} wishlist items
-                  </p>
-                </div>
-              </div>
-              {!drawn && p.role !== "ORGANISER" && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-festive-red"
-                  onClick={() => removeParticipant(p.member_id)}
-                >
-                  <UserMinus className="h-4 w-4" /> Remove
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Post Announcement */}
+      {/* Broadcast Announcement */}
       <Card className="space-y-3">
         <h2 className="font-serif text-xl font-bold text-ink flex items-center gap-2">
-          <Megaphone className="h-5 w-5 text-festive-red" /> Send Circle Announcement
+          <Megaphone className="h-5 w-5 text-forest-700" /> Broadcast Announcement
         </h2>
         <form onSubmit={postAnnouncement} className="space-y-3">
           <Input
             label="Headline"
-            placeholder="e.g. Gift exchange venue confirmed!"
+            placeholder="e.g. Gift drop-off table is ready at Reception!"
             value={annTitle}
             onChange={(e) => setAnnTitle(e.target.value)}
           />
           <Textarea
             label="Message"
-            placeholder="Share details with everyone in the circle..."
+            placeholder="Share holiday instructions with all Tolaram participants..."
             value={annBody}
             onChange={(e) => setAnnBody(e.target.value)}
           />
           <Button type="submit" loading={busy}>
-            Broadcast Announcement
+            Send Announcement
           </Button>
         </form>
       </Card>
 
+      {/* Controlled Draw Reset Modal */}
       <Modal
         open={resetModalOpen}
         onClose={() => setResetModalOpen(false)}
@@ -758,8 +1014,8 @@ export default function OrganiserDashboardPage({
       >
         <div className="space-y-4">
           <p className="text-sm text-ink-muted leading-relaxed">
-            Resetting the draw will invalidate the current draw version, close existing
-            anonymous conversations, and notify all participants that a new draw is coming.
+            Resetting the draw will invalidate all current matches and anonymous chats, and
+            notify every participant that a new draw will be run.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setResetModalOpen(false)}>
@@ -771,7 +1027,66 @@ export default function OrganiserDashboardPage({
           </div>
         </div>
       </Modal>
+
+      {/* Admin-Level Password Reset Modal */}
+      <Modal
+        open={Boolean(pwResetUser)}
+        onClose={() => setPwResetUser(null)}
+        title={`Reset Password — ${pwResetUser?.display_name || ""}`}
+      >
+        <form onSubmit={handleAdminPasswordReset} className="space-y-4">
+          <p className="text-xs text-ink-muted">
+            Set a new temporary password for{" "}
+            <strong>
+              {pwResetUser?.display_name} (@{pwResetUser?.username})
+            </strong>
+            . Share it privately with them so they can log back in.
+          </p>
+          <div className="flex gap-2 items-end">
+            <div className="flex-1">
+              <Input
+                label="New Password (min 6 characters)"
+                required
+                minLength={6}
+                placeholder="e.g. Tolaram@4829"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+              />
+            </div>
+            <Button type="button" variant="secondary" onClick={generateTempPassword}>
+              Generate
+            </Button>
+          </div>
+
+          {resetSuccessInfo && (
+            <div className="rounded-2xl bg-forest-50 border border-forest-700/20 p-3.5 text-xs text-forest-800 space-y-2">
+              <p className="font-semibold flex items-center gap-1.5">
+                <Check className="h-4 w-4" /> {resetSuccessInfo}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(newUserPassword.trim());
+                  showToast("New password copied to clipboard!");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy Password
+              </Button>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setPwResetUser(null)}>
+              Close
+            </Button>
+            <Button type="submit" variant="gold" loading={busy}>
+              <KeyRound className="h-4 w-4" /> Save New Password
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
-

@@ -7,6 +7,7 @@ import {
   Check,
   Download,
   Gift,
+  KeyRound,
   LogOut,
   Shield,
   Sparkles,
@@ -34,6 +35,10 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [pwErr, setPwErr] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/profile", { cache: "no-store" })
@@ -90,6 +95,28 @@ export default function ProfilePage() {
     }
   };
 
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwErr(null);
+    setPwMsg(null);
+    const res = await fetch("/api/profile/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      setPwErr(d.error || "Could not change password.");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setPwMsg("Password updated successfully!");
+  };
+
   if (loading || !profile) return <Skeleton className="h-96 w-full" />;
 
   return (
@@ -123,25 +150,27 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {/* Quick Links to Wishlist & Discovery */}
-      <div className="grid grid-cols-2 gap-3">
-        <Link href="/discover">
-          <Card warm className="p-4 hover:shadow-elevated transition-all">
-            <p className="text-xs text-ink-muted">Gift Personality</p>
-            <p className="font-serif text-lg font-bold text-ink mt-0.5">
-              {personality?.personality_type || "Take Discovery Quiz →"}
-            </p>
-          </Card>
-        </Link>
-        <Link href="/wishlist">
-          <Card warm className="p-4 hover:shadow-elevated transition-all">
-            <p className="text-xs text-ink-muted">Saved Ideas</p>
-            <p className="font-serif text-lg font-bold text-ink mt-0.5 flex items-center gap-1.5">
-              <Gift className="h-4 w-4 text-forest-600" /> Manage Wishlist →
-            </p>
-          </Card>
-        </Link>
-      </div>
+      {/* Quick Links to Wishlist & Discovery (Participants only — Admin does not participate) */}
+      {!isAdmin && (
+        <div className="grid grid-cols-2 gap-3">
+          <Link href="/discover">
+            <Card warm className="p-4 hover:shadow-elevated transition-all">
+              <p className="text-xs text-ink-muted">Gift Personality</p>
+              <p className="font-serif text-lg font-bold text-ink mt-0.5">
+                {personality?.personality_type || "Take Discovery Quiz →"}
+              </p>
+            </Card>
+          </Link>
+          <Link href="/wishlist">
+            <Card warm className="p-4 hover:shadow-elevated transition-all">
+              <p className="text-xs text-ink-muted">Saved Ideas</p>
+              <p className="font-serif text-lg font-bold text-ink mt-0.5 flex items-center gap-1.5">
+                <Gift className="h-4 w-4 text-forest-600" /> Manage Wishlist →
+              </p>
+            </Card>
+          </Link>
+        </div>
+      )}
 
       {/* Profile & Privacy Form */}
       <Card className="p-6">
@@ -239,6 +268,45 @@ export default function ProfilePage() {
           <Button type="submit" loading={saving}>
             Save Changes
           </Button>
+        </form>
+      </Card>
+
+      {/* Change Password Card */}
+      <Card className="p-6 space-y-4">
+        <h2 className="font-serif text-xl font-bold text-ink flex items-center gap-2">
+          <KeyRound className="h-5 w-5 text-forest-600" /> Change Password
+        </h2>
+        <form onSubmit={changePassword} className="grid sm:grid-cols-2 gap-4">
+          <Input
+            label="Current password"
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+          <Input
+            label="New password (min 6 chars)"
+            type="password"
+            required
+            minLength={6}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          {pwErr && (
+            <p className="sm:col-span-2 text-xs text-festive-red bg-festive-red/10 p-3 rounded-xl">
+              {pwErr}
+            </p>
+          )}
+          {pwMsg && (
+            <p className="sm:col-span-2 text-xs text-forest-700 bg-forest-50 p-3 rounded-xl">
+              {pwMsg}
+            </p>
+          )}
+          <div className="sm:col-span-2">
+            <Button type="submit" variant="secondary">
+              Update Password
+            </Button>
+          </div>
         </form>
       </Card>
 

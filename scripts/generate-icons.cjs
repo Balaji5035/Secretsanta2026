@@ -49,11 +49,11 @@ function encodePNG(width, height, rgba) {
 
 function drawIcon(size, maskable) {
   const buf = Buffer.alloc(size * size * 4);
-  const FOREST = [25, 62, 53, 255];
-  const CREAM = [255, 249, 240, 255];
-  const BEIGE = [242, 232, 213, 255];
-  const RED = [201, 76, 76, 255];
-  const GOLD = [212, 168, 93, 255];
+  const FOREST = [153, 27, 27, 255]; // Festive Christmas Velvet Red
+  const CREAM = [255, 248, 247, 255]; // Snow White
+  const BEIGE = [253, 236, 236, 255]; // Soft Frost
+  const RED = [220, 38, 38, 255]; // Bright Santa Red
+  const GOLD = [229, 169, 60, 255]; // Christmas Gold
 
   const pad = maskable ? 0.16 : 0.0;
   const scale = 1 - pad * 2;

@@ -73,7 +73,7 @@ function OnboardingInner() {
             <Sparkles className="h-3.5 w-3.5" /> Takes under 2 minutes
           </div>
           <h1 className="font-serif text-3xl font-bold text-forest-700">
-            Welcome to likewise.
+            Welcome to Tolaram Secret Santa 🎅
           </h1>
           <p className="text-sm text-ink-muted">
             Set up your reusable gifting profile once—use it across Secret Santa,

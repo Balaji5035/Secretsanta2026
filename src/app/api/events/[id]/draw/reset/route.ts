@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import { resetDrawService, ServiceError } from "@/lib/services/likewise-service";
 
 export async function POST(
@@ -17,6 +18,7 @@ export async function POST(
       profile.id,
       Boolean(body.confirm_notify_participants)
     );
+    await saveDb();
     return jsonOk(result);
   } catch (err) {
     if (err instanceof ServiceError) {
