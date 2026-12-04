@@ -7,6 +7,7 @@ import {
   isUserPlatformAdmin,
   jsonError,
   jsonOk,
+  sanitizeProfileForClient,
 } from "@/lib/auth/session";
 import {
   createSupabaseServerClient,
@@ -19,20 +20,13 @@ import { sanitizePlainText } from "@/lib/security/sanitize";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import type { Profile } from "@/types/domain";
 
-function stripPrivateAuthFields(profile: Profile | null): Omit<Profile, "dev_password_hash"> | null {
-  if (!profile) return null;
-  const copy = { ...profile };
-  delete copy.dev_password_hash;
-  return copy;
-}
-
 export async function GET() {
   const profile = await getCurrentProfile();
   const supabaseEnabled = isSupabaseConfigured();
 
   return jsonOk({
     authenticated: Boolean(profile),
-    profile: stripPrivateAuthFields(profile),
+    profile: sanitizeProfileForClient(profile),
     is_admin: profile ? isUserPlatformAdmin(profile.id) : false,
     mode: supabaseEnabled ? "supabase" : "local_dev",
   });
@@ -92,6 +86,14 @@ export async function POST(req: NextRequest) {
     const password = String(body.password || "");
     if (!identifier || !password) {
       return jsonError("Please enter both your username and password.", 400);
+    }
+
+    const userRl = checkRateLimit(`auth-user:${identifier}`, 10, 5 * 60_000);
+    if (!userRl.allowed) {
+      return jsonError(
+        `Too many failed login attempts for this account. Try again in ${userRl.retryAfterSeconds}s.`,
+        429
+      );
     }
 
     targetProfile = db.profiles.find(
@@ -183,7 +185,7 @@ export async function POST(req: NextRequest) {
   const token = createDevSessionToken(targetProfile.id);
   const res = NextResponse.json({
     authenticated: true,
-    profile: stripPrivateAuthFields(targetProfile),
+    profile: sanitizeProfileForClient(targetProfile),
     is_admin: isUserPlatformAdmin(targetProfile.id),
   });
   res.cookies.set(DEV_SESSION_COOKIE, token, {

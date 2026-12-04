@@ -1,5 +1,5 @@
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, persistDb } from "@/lib/db/store";
+import { getDb, saveDb } from "@/lib/db/store";
 
 export async function POST() {
   const profile = await getCurrentProfile();
@@ -12,7 +12,7 @@ export async function POST() {
       n.read_at = now;
     }
   }
-  persistDb(db);
+  await saveDb();
   return jsonOk({ read_all: true });
 }
 

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { appendAuditLog, getDb, newId, persistDb } from "@/lib/db/store";
+import { appendAuditLog, getDb, newId, saveDb } from "@/lib/db/store";
 import { abuseReportSchema } from "@/lib/validation/schemas";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     resolved_at: null,
   };
   db.abuse_reports.unshift(report);
-  persistDb(db);
+  await saveDb();
 
   appendAuditLog({
     actorId: profile.id,

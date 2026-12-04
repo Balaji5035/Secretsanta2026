@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import {
   acceptInvitationService,
   ServiceError,
@@ -15,6 +16,7 @@ export async function POST(
 
   try {
     const result = acceptInvitationService(token, profile);
+    await saveDb();
     return jsonOk(result);
   } catch (err) {
     if (err instanceof ServiceError) {

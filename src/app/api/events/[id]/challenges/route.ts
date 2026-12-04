@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { awardPointsIdempotent, getDb, newId, persistDb } from "@/lib/db/store";
+import { awardPointsIdempotent, getDb, newId, saveDb } from "@/lib/db/store";
 import { challengeCompletionSchema } from "@/lib/validation/schemas";
 import { requireMember, ServiceError } from "@/lib/services/likewise-service";
 import { sanitizePlainText } from "@/lib/security/sanitize";
@@ -86,7 +86,6 @@ export async function POST(
       completed_at: new Date().toISOString(),
     };
     db.challenge_completions.push(completion);
-    persistDb(db);
 
     awardPointsIdempotent({
       eventId: id,
@@ -95,6 +94,7 @@ export async function POST(
       referenceId: challenge.id,
       points: challenge.points,
     });
+    await saveDb();
 
     return jsonOk({ completion, points_awarded: challenge.points }, 201);
   } catch (err) {

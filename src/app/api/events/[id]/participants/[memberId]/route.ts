@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import {
   removeParticipantService,
   ServiceError,
@@ -15,6 +16,7 @@ export async function DELETE(
 
   try {
     removeParticipantService(id, memberId, profile.id);
+    await saveDb();
     return jsonOk({ removed: true });
   } catch (err) {
     if (err instanceof ServiceError) {

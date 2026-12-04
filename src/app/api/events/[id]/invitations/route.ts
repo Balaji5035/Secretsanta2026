@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import {
   createInvitationService,
   ServiceError,
@@ -20,6 +21,7 @@ export async function POST(
       maximum_uses: typeof body.maximum_uses === "number" ? body.maximum_uses : undefined,
       revoke_existing: Boolean(body.revoke_existing),
     });
+    await saveDb();
     return jsonOk({ invitation }, 201);
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

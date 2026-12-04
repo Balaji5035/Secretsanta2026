@@ -9,9 +9,14 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const nextRaw = searchParams.get("next") ?? "/home";
-  // Prevent open redirects: only allow relative internal paths
+  // Prevent open redirects: only allow relative internal paths (no //, /\, or schemes)
   const nextPath =
-    nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/home";
+    nextRaw.startsWith("/") &&
+    !nextRaw.startsWith("//") &&
+    !nextRaw.startsWith("/\\") &&
+    !nextRaw.includes("://")
+      ? nextRaw
+      : "/home";
 
   if (code) {
     const supabase = await createSupabaseServerClient();

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { DEV_SESSION_COOKIE, getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import { deleteAccountService, ServiceError } from "@/lib/services/likewise-service";
 import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/auth/supabase";
 
@@ -9,6 +10,7 @@ export async function DELETE() {
 
   try {
     deleteAccountService(profile.id);
+    await saveDb();
     if (isSupabaseConfigured()) {
       const supabase = await createSupabaseServerClient();
       if (supabase) await supabase.auth.signOut();

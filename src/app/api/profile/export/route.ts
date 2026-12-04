@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getCurrentProfile, jsonError } from "@/lib/auth/session";
+import {
+  getCurrentProfile,
+  jsonError,
+  sanitizeProfileForClient,
+} from "@/lib/auth/session";
 import { getDb } from "@/lib/db/store";
 
 /** NDPA / GDPR Data Export Request (BRD Section 18.6) */
@@ -10,7 +14,7 @@ export async function GET() {
   const db = getDb();
   const payload = {
     exported_at: new Date().toISOString(),
-    profile,
+    profile: sanitizeProfileForClient(profile),
     gift_personalities: db.gift_personalities.filter((g) => g.user_id === profile.id),
     preferences: db.user_preferences.filter((p) => p.user_id === profile.id),
     wishlist_items: db.wishlist_items.filter((w) => w.user_id === profile.id),
@@ -23,7 +27,7 @@ export async function GET() {
     status: 200,
     headers: {
       "Content-Type": "application/json",
-      "Content-Disposition": `attachment; filename="likewise-data-export.json"`,
+      "Content-Disposition": `attachment; filename="tolaram-santa-data-export.json"`,
       "Cache-Control": "no-store, private",
     },
   });

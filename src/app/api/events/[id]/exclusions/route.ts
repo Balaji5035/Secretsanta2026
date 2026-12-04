@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, newId, persistDb } from "@/lib/db/store";
+import { getDb, newId, saveDb } from "@/lib/db/store";
 import { exclusionSchema } from "@/lib/validation/schemas";
 import { requireOrganiser, ServiceError } from "@/lib/services/likewise-service";
 import type { MatchingExclusion } from "@/types/domain";
@@ -55,7 +55,7 @@ export async function POST(
     if (bidirectional) {
       addPair(excluded_recipient_member_id, giver_member_id);
     }
-    persistDb(db);
+    await saveDb();
     return jsonOk({ created }, 201);
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);
@@ -79,7 +79,7 @@ export async function DELETE(
     db.matching_exclusions = db.matching_exclusions.filter(
       (e) => !(e.id === exclusionId && e.event_id === id)
     );
-    persistDb(db);
+    await saveDb();
     return jsonOk({ deleted: true });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, newId, persistDb } from "@/lib/db/store";
+import { getDb, newId, saveDb } from "@/lib/db/store";
 import { memorySchema } from "@/lib/validation/schemas";
 import { requireMember, ServiceError } from "@/lib/services/likewise-service";
 import { sanitizePlainText, validateImageUpload } from "@/lib/security/sanitize";
@@ -87,7 +87,7 @@ export async function POST(
     }
     const mimeType = match[1];
     const approxBytes = Math.ceil((match[2].length * 3) / 4);
-    validateImageUpload(mimeType, approxBytes);
+    validateImageUpload(mimeType, approxBytes, match[2]);
 
     const db = getDb();
     const memory = {
@@ -101,7 +101,7 @@ export async function POST(
       created_at: new Date().toISOString(),
     };
     db.event_memories.unshift(memory);
-    persistDb(db);
+    await saveDb();
     return jsonOk({ memory }, 201);
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);
@@ -132,7 +132,7 @@ export async function PATCH(
     } else {
       mem.reactions[emoji] = [...list, profile.id];
     }
-    persistDb(db);
+    await saveDb();
     return jsonOk({ memory: mem });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);
@@ -158,7 +158,7 @@ export async function DELETE(
   if (db.event_memories.length === before) {
     return jsonError("Memory not found or you do not own it.", 404);
   }
-  persistDb(db);
+  await saveDb();
   return jsonOk({ deleted: true });
 }
 

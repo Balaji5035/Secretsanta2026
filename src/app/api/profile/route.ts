@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
-import { getCurrentProfile, isUserPlatformAdmin, jsonError, jsonOk } from "@/lib/auth/session";
-import { awardPointsIdempotent, getDb, persistDb } from "@/lib/db/store";
+import {
+  getCurrentProfile,
+  isUserPlatformAdmin,
+  jsonError,
+  jsonOk,
+  sanitizeProfileForClient,
+} from "@/lib/auth/session";
+import { awardPointsIdempotent, getDb, saveDb } from "@/lib/db/store";
 import { profileUpdateSchema } from "@/lib/validation/schemas";
 import { sanitizePlainText, validateSafeExternalUrl } from "@/lib/security/sanitize";
 import { POINTS_CATALOG } from "@/lib/domain/points";
@@ -28,7 +34,7 @@ export async function GET() {
     .filter(Boolean);
 
   return jsonOk({
-    profile,
+    profile: sanitizeProfileForClient(profile),
     personality,
     events,
     is_admin: isUserPlatformAdmin(profile.id),
@@ -81,7 +87,6 @@ export async function PATCH(req: NextRequest) {
     target.onboarding_completed = d.onboarding_completed;
   }
   target.updated_at = new Date().toISOString();
-  persistDb(db);
 
   if (target.onboarding_completed) {
     for (const mem of db.event_members) {
@@ -96,7 +101,8 @@ export async function PATCH(req: NextRequest) {
       }
     }
   }
+  await saveDb();
 
-  return jsonOk({ profile: target });
+  return jsonOk({ profile: sanitizeProfileForClient(target) });
 }
 

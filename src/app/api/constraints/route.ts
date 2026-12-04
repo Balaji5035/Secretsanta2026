@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, newId, persistDb } from "@/lib/db/store";
+import { getDb, newId, saveDb } from "@/lib/db/store";
 import { giftConstraintSchema } from "@/lib/validation/schemas";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     created_at: new Date().toISOString(),
   };
   db.gift_constraints.push(constraint);
-  persistDb(db);
+  await saveDb();
   return jsonOk({ constraint }, 201);
 }
 
@@ -48,7 +48,7 @@ export async function DELETE(req: NextRequest) {
   db.gift_constraints = db.gift_constraints.filter(
     (c) => !(c.id === id && c.user_id === profile.id)
   );
-  persistDb(db);
+  await saveDb();
   return jsonOk({ deleted: true });
 }
 

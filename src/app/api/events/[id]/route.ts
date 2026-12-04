@@ -132,6 +132,11 @@ export async function PATCH(
     if (d.description !== undefined)
       event.description = d.description ? sanitizePlainText(d.description, 1000) : null;
     if (d.currency_code !== undefined) event.currency_code = d.currency_code;
+    const nextMin = d.minimum_budget ?? event.minimum_budget;
+    const nextMax = d.maximum_budget ?? event.maximum_budget;
+    if (nextMax < nextMin) {
+      return jsonError("Maximum budget must be at least minimum budget.", 400);
+    }
     if (d.minimum_budget !== undefined) event.minimum_budget = d.minimum_budget;
     if (d.maximum_budget !== undefined) event.maximum_budget = d.maximum_budget;
     if (d.registration_deadline !== undefined)

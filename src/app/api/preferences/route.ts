@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import { preferenceSaveSchema } from "@/lib/validation/schemas";
 import { savePreferenceService, ServiceError } from "@/lib/services/likewise-service";
 
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = savePreferenceService(profile.id, parsed.data);
+    await saveDb();
     return jsonOk(result);
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

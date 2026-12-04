@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, persistDb } from "@/lib/db/store";
+import { getDb, saveDb } from "@/lib/db/store";
 import { wishlistItemSchema } from "@/lib/validation/schemas";
 import { sanitizePlainText, validateSafeExternalUrl } from "@/lib/security/sanitize";
 
@@ -41,7 +41,7 @@ export async function PATCH(
   if (d.visibility !== undefined) item.visibility = d.visibility;
   if (d.category_id !== undefined) item.category_id = d.category_id;
   item.updated_at = new Date().toISOString();
-  persistDb(db);
+  await saveDb();
 
   return jsonOk({ item });
 }
@@ -62,7 +62,7 @@ export async function DELETE(
   if (db.wishlist_items.length === before) {
     return jsonError("Wishlist item not found.", 404);
   }
-  persistDb(db);
+  await saveDb();
   return jsonOk({ deleted: true });
 }
 

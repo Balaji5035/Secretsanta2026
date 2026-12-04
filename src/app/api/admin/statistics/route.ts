@@ -5,7 +5,7 @@ import {
   requireAdmin,
   ServiceError,
 } from "@/lib/services/likewise-service";
-import { appendAuditLog, getDb, persistDb } from "@/lib/db/store";
+import { appendAuditLog, getDb, saveDb } from "@/lib/db/store";
 
 export async function GET() {
   const profile = await getCurrentProfile();
@@ -34,7 +34,6 @@ export async function PATCH(req: NextRequest) {
       if (!flag) return jsonError("Feature flag not found.", 404);
       flag.enabled = Boolean(body.enabled);
       flag.updated_at = new Date().toISOString();
-      persistDb(db);
       appendAuditLog({
         actorId: profile.id,
         action: "FEATURE_FLAG_UPDATED",
@@ -42,6 +41,7 @@ export async function PATCH(req: NextRequest) {
         resourceId: flag.id,
         metadata: { feature_key: flag.feature_key, enabled: flag.enabled },
       });
+      await saveDb();
       return jsonOk({ flag });
     }
 
@@ -49,7 +49,6 @@ export async function PATCH(req: NextRequest) {
       const cat = db.gift_categories.find((c) => c.id === body.category_id);
       if (!cat) return jsonError("Category not found.", 404);
       cat.active = Boolean(body.active);
-      persistDb(db);
       appendAuditLog({
         actorId: profile.id,
         action: "CATEGORY_UPDATED",
@@ -57,6 +56,7 @@ export async function PATCH(req: NextRequest) {
         resourceId: cat.id,
         metadata: { name: cat.name, active: cat.active },
       });
+      await saveDb();
       return jsonOk({ category: cat });
     }
 

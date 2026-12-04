@@ -8,8 +8,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --import ./scripts/register-loader.mjs --test tests/unit/matching.test.ts tests/unit/domain.test.ts tests/security/confidentiality.test.ts",
-    "test:security": "node --experimental-strip-types --import ./scripts/register-loader.mjs --test tests/security/confidentiality.test.ts",
+    "test": "node --experimental-strip-types --import ./scripts/register-loader.mjs --test tests/unit/matching.test.ts tests/unit/domain.test.ts tests/security/confidentiality.test.ts tests/security/vapt.test.ts",
+    "test:security": "node --experimental-strip-types --import ./scripts/register-loader.mjs --test tests/security/confidentiality.test.ts tests/security/vapt.test.ts",
     "test:matching": "node --experimental-strip-types --import ./scripts/register-loader.mjs --test tests/unit/matching.test.ts",
     "verify": "node --experimental-strip-types --import ./scripts/register-loader.mjs --test scripts/verify-all.mjs"
   },

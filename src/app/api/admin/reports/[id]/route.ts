@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { appendAuditLog, getDb, persistDb } from "@/lib/db/store";
+import { appendAuditLog, getDb, saveDb } from "@/lib/db/store";
 import { requireAdmin, ServiceError } from "@/lib/services/likewise-service";
 import type { AbuseReportStatus } from "@/types/domain";
 
@@ -36,7 +36,6 @@ export async function PATCH(
       if (msg) msg.moderation_status = "HIDDEN";
     }
 
-    persistDb(db);
     appendAuditLog({
       actorId: profile.id,
       eventId: report.event_id,
@@ -45,6 +44,7 @@ export async function PATCH(
       resourceId: report.id,
       metadata: { status },
     });
+    await saveDb();
 
     return jsonOk({ report });
   } catch (err) {

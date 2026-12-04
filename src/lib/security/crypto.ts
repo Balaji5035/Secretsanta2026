@@ -47,10 +47,11 @@ export function verifySignedValue(signed: string, secret: string): string | null
   return payload;
 }
 
-/** Scrypt password hashing for local development test accounts only. */
-export function hashDevPassword(password: string, salt = "likewise-christmas-2026"): string {
-  const derived = crypto.scryptSync(password, salt, 32).toString("hex");
-  return `${salt}:${derived}`;
+/** Scrypt password hashing with per-password random 16-byte salt. */
+export function hashDevPassword(password: string, salt?: string): string {
+  const effectiveSalt = salt || crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, effectiveSalt, 32).toString("hex");
+  return `${effectiveSalt}:${derived}`;
 }
 
 export function verifyDevPassword(password: string, storedHash?: string): boolean {

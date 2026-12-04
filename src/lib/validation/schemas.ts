@@ -106,7 +106,29 @@ export const updateEventSchema = z.object({
       "CANCELLED",
     ])
     .optional(),
-  configuration: z.record(z.unknown()).optional(),
+  configuration: z
+    .object({
+      anonymous_messaging: z.boolean().optional(),
+      gift_discovery: z.boolean().optional(),
+      wishlist: z.boolean().optional(),
+      clues: z.boolean().optional(),
+      guess_your_santa: z.boolean().optional(),
+      daily_challenges: z.boolean().optional(),
+      leaderboard: z.boolean().optional(),
+      event_memories: z.boolean().optional(),
+      group_reveal: z.boolean().optional(),
+      reveal_mode: z.enum(["INDIVIDUAL", "GROUP", "SEQUENTIAL"]).optional(),
+      prevent_reciprocal: z.boolean().optional(),
+      min_participants: z.number().int().min(3).max(50).optional(),
+      organisation_name: z.string().max(120).optional(),
+      additional_instructions: z.string().max(600).optional(),
+      clue_count: z.number().int().min(1).max(10).optional(),
+      clue_release_mode: z.enum(["MANUAL", "AUTOMATIC"]).optional(),
+      exclude_organiser_from_draw: z.boolean().optional(),
+      admin_can_view_matches: z.boolean().optional(),
+    })
+    .strict()
+    .optional(),
 });
 
 export const preferenceSaveSchema = z.object({

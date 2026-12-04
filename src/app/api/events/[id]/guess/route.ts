@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import { guessSchema } from "@/lib/validation/schemas";
 import {
   ServiceError,
@@ -20,6 +21,7 @@ export async function POST(
 
   try {
     const guess = submitSantaGuessService(id, profile.id, parsed.data);
+    await saveDb();
     return jsonOk({ guess });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import { clueSchema } from "@/lib/validation/schemas";
 import {
   ServiceError,
@@ -22,6 +23,7 @@ export async function POST(
 
   try {
     const clue = submitClueService(id, profile.id, parsed.data);
+    await saveDb();
     return jsonOk({ clue }, 201);
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

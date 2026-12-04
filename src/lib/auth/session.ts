@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
@@ -15,13 +16,39 @@ import type { EventMember, Profile } from "@/types/domain";
 // - Strictly disables development demo cookie auth in production builds.
 // ============================================================================
 
-export const DEV_SESSION_COOKIE = "likewise_dev_session";
+export const DEV_SESSION_COOKIE = "tolaram_session";
+
+const globalForSecret = globalThis as unknown as {
+  __tolaramEphemeralSecret?: string;
+};
 
 function getSessionSecret(): string {
-  return (
-    process.env.APP_SESSION_SECRET ||
-    "dev-only-likewise-session-secret-change-in-prod"
-  );
+  if (process.env.APP_SESSION_SECRET && process.env.APP_SESSION_SECRET.length >= 16) {
+    return process.env.APP_SESSION_SECRET;
+  }
+  const derivedSource =
+    process.env.KV_REST_API_TOKEN ||
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (derivedSource) {
+    return crypto
+      .createHmac("sha256", derivedSource)
+      .update("tolaram-secret-santa-session-key")
+      .digest("hex");
+  }
+  if (!globalForSecret.__tolaramEphemeralSecret) {
+    globalForSecret.__tolaramEphemeralSecret = crypto.randomBytes(32).toString("hex");
+  }
+  return globalForSecret.__tolaramEphemeralSecret;
+}
+
+export function sanitizeProfileForClient(
+  profile: Profile | null
+): Omit<Profile, "dev_password_hash"> | null {
+  if (!profile) return null;
+  const copy = { ...profile };
+  delete copy.dev_password_hash;
+  return copy;
 }
 
 export function createDevSessionToken(profileId: string): string {

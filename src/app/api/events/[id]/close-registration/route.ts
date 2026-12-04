@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { saveDb } from "@/lib/db/store";
 import {
   ServiceError,
   transitionEventStatusService,
@@ -21,6 +22,7 @@ export async function POST(
       profile.id,
       reopen ? "REGISTRATION_OPEN" : "REGISTRATION_CLOSED"
     );
+    await saveDb();
     return jsonOk({ event });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

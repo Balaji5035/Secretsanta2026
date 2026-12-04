@@ -5,7 +5,7 @@ import {
   createNotification,
   getDb,
   newId,
-  persistDb,
+  saveDb,
 } from "@/lib/db/store";
 import { appreciationSchema } from "@/lib/validation/schemas";
 import { requireMember, ServiceError } from "@/lib/services/likewise-service";
@@ -59,7 +59,6 @@ export async function POST(
       created_at: new Date().toISOString(),
     };
     db.appreciation_messages.push(record);
-    persistDb(db);
 
     awardPointsIdempotent({
       eventId: id,
@@ -77,6 +76,7 @@ export async function POST(
       body: "Open your circle memories to read your appreciation note.",
       deepLink: `/events/${id}/memories`,
     });
+    await saveDb();
 
     return jsonOk({ appreciation: record }, 201);
   } catch (err) {

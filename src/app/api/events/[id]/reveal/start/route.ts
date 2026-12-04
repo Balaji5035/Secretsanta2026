@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, persistDb, appendAuditLog, createNotification } from "@/lib/db/store";
+import { getDb, saveDb, appendAuditLog, createNotification } from "@/lib/db/store";
 import { requireOrganiser, ServiceError } from "@/lib/services/likewise-service";
 import { hasActiveAssignments } from "@/lib/domain/event-lifecycle";
 
@@ -28,7 +28,6 @@ export async function POST(
     const now = new Date().toISOString();
     event.status = "REVEALED";
     event.updated_at = now;
-    persistDb(db);
 
     const members = db.event_members.filter(
       (m) =>
@@ -53,6 +52,7 @@ export async function POST(
       resourceType: "events",
       resourceId: id,
     });
+    await saveDb();
 
     return jsonOk({ started: true, event_status: event.status });
   } catch (err) {

@@ -48,8 +48,12 @@ export function validateSafeExternalUrl(raw: string | null | undefined): string 
   return parsed.toString();
 }
 
-/** Validate uploaded image MIME types & byte size limits (max 5 MB). */
-export function validateImageUpload(mimeType: string, byteLength: number): void {
+/** Validate uploaded image MIME types, magic bytes & byte size limits (max 5 MB). */
+export function validateImageUpload(
+  mimeType: string,
+  byteLength: number,
+  base64Payload?: string
+): void {
   const allowed = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
   if (!allowed.has(mimeType)) {
     throw new Error("Unsupported image type. Please upload JPEG, PNG, WebP, or GIF.");
@@ -57,6 +61,37 @@ export function validateImageUpload(mimeType: string, byteLength: number): void 
   const maxBytes = 5 * 1024 * 1024;
   if (byteLength <= 0 || byteLength > maxBytes) {
     throw new Error("Image size must be between 1 byte and 5 MB.");
+  }
+
+  if (base64Payload) {
+    const buf = Buffer.from(base64Payload.slice(0, 32), "base64");
+    const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isPng =
+      buf.length >= 4 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47;
+    const isGif =
+      buf.length >= 4 &&
+      buf[0] === 0x47 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x38;
+    const isWebp =
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WEBP";
+
+    const validMagic =
+      (mimeType === "image/jpeg" && isJpeg) ||
+      (mimeType === "image/png" && isPng) ||
+      (mimeType === "image/gif" && isGif) ||
+      (mimeType === "image/webp" && isWebp);
+
+    if (!validMagic) {
+      throw new Error("File contents do not match the declared image format.");
+    }
   }
 }
 

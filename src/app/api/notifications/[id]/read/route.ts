@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb, persistDb } from "@/lib/db/store";
+import { getDb, saveDb } from "@/lib/db/store";
 
 export async function PATCH(
   _req: NextRequest,
@@ -17,7 +17,7 @@ export async function PATCH(
   if (!notif) return jsonError("Notification not found.", 404);
 
   notif.read_at = new Date().toISOString();
-  persistDb(db);
+  await saveDb();
   return jsonOk({ notification: notif });
 }
 

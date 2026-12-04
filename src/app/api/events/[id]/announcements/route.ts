@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
-import { createNotification, getDb, newId, persistDb } from "@/lib/db/store";
+import { createNotification, getDb, newId, saveDb } from "@/lib/db/store";
 import { announcementSchema } from "@/lib/validation/schemas";
 import { requireOrganiser, ServiceError } from "@/lib/services/likewise-service";
 import { sanitizePlainText } from "@/lib/security/sanitize";
@@ -32,7 +32,6 @@ export async function POST(
       created_at: new Date().toISOString(),
     };
     db.event_announcements.unshift(announcement);
-    persistDb(db);
 
     const members = db.event_members.filter(
       (m) => m.event_id === id && m.membership_status === "CONFIRMED"
@@ -48,6 +47,7 @@ export async function POST(
         deepLink: `/events/${id}`,
       });
     }
+    await saveDb();
 
     return jsonOk({ announcement }, 201);
   } catch (err) {
