@@ -111,17 +111,21 @@ export async function flushDbToRemote(db: DatabaseState): Promise<void> {
   if (!redis) return;
 
   try {
-    await fetch(`${redis.url}/set/${REMOTE_REDIS_KEY}`, {
+    // Use canonical Upstash / Vercel KV command array endpoint for reliable JSON persistence
+    const res = await fetch(redis.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${redis.token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(db),
+      body: JSON.stringify(["SET", REMOTE_REDIS_KEY, JSON.stringify(db)]),
       cache: "no-store",
     });
-  } catch {
-    // Non-fatal fallback
+    if (!res.ok) {
+      console.error("Remote Redis SET failed:", res.status);
+    }
+  } catch (err) {
+    console.error("Remote Redis SET error:", err);
   }
 }
 

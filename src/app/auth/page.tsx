@@ -149,7 +149,18 @@ function AuthFormInner() {
             <Input
               label={authMode === "supabase" ? "Email address" : "Username or Email"}
               required
-              placeholder={authMode === "supabase" ? "you@tolaram.com" : "Enter your username"}
+              placeholder={
+                authMode === "supabase"
+                  ? "you@tolaram.com"
+                  : tab === "register"
+                    ? "e.g. priya or priya@tolaram.com (no spaces)"
+                    : "Enter your username or email"
+              }
+              hint={
+                tab === "register" && authMode === "local_dev"
+                  ? "Remember this exact username/email to sign back in later."
+                  : undefined
+              }
               value={username}
               onChange={(e) => setUsername(e.target.value)}
             />

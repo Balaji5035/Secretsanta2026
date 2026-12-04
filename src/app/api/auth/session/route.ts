@@ -82,18 +82,12 @@ export async function POST(req: NextRequest) {
     const identifier = sanitizePlainText(
       String(body.username || body.email || ""),
       160
-    ).toLowerCase();
+    )
+      .trim()
+      .toLowerCase();
     const password = String(body.password || "");
     if (!identifier || !password) {
       return jsonError("Please enter both your username and password.", 400);
-    }
-
-    const userRl = checkRateLimit(`auth-user:${identifier}`, 10, 5 * 60_000);
-    if (!userRl.allowed) {
-      return jsonError(
-        `Too many failed login attempts for this account. Try again in ${userRl.retryAfterSeconds}s.`,
-        429
-      );
     }
 
     targetProfile = db.profiles.find(
@@ -104,18 +98,40 @@ export async function POST(req: NextRequest) {
     );
 
     if (!targetProfile || !verifyDevPassword(password, targetProfile.dev_password_hash)) {
+      const userRl = checkRateLimit(`auth-fail:${identifier}`, 10, 5 * 60_000);
+      if (!userRl.allowed) {
+        return jsonError(
+          `Too many failed login attempts for this account. Try again in ${userRl.retryAfterSeconds}s.`,
+          429
+        );
+      }
       return jsonError("Invalid username or password. Please try again.", 401);
     }
   } else if (action === "register_joinee") {
-    const username = sanitizePlainText(String(body.username || ""), 40)
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]/g, "");
+    const rawIdentifier = sanitizePlainText(String(body.username || ""), 120)
+      .trim()
+      .toLowerCase();
     const displayName = sanitizePlainText(String(body.display_name || ""), 80);
     const password = String(body.password || "");
 
-    if (username.length < 3) {
-      return jsonError("Username must be at least 3 letters or numbers.", 400);
+    if (rawIdentifier.length < 3) {
+      return jsonError("Username or email must be at least 3 characters.", 400);
     }
+    if (/\s/.test(rawIdentifier)) {
+      return jsonError(
+        "Username cannot contain spaces. Use letters, numbers, dots, underscores, or an email address.",
+        400
+      );
+    }
+
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier);
+    if (!isEmail && !/^[a-z0-9._-]+$/.test(rawIdentifier)) {
+      return jsonError(
+        "Username may only contain letters, numbers, dots (.), underscores (_), hyphens (-), or be a valid email address.",
+        400
+      );
+    }
+
     if (displayName.length < 2) {
       return jsonError("Please enter your full name or display name.", 400);
     }
@@ -123,21 +139,28 @@ export async function POST(req: NextRequest) {
       return jsonError("Password must be at least 6 characters.", 400);
     }
 
+    const username = isEmail ? rawIdentifier.split("@")[0] : rawIdentifier;
+    const email = isEmail ? rawIdentifier : `${rawIdentifier}@tolaram.christmas`;
+
     const exists = db.profiles.some(
       (p) =>
+        p.username?.toLowerCase() === rawIdentifier ||
         p.username?.toLowerCase() === username ||
-        p.email?.toLowerCase() === `${username}@tolaram.christmas`
+        p.email?.toLowerCase() === email
     );
     if (exists) {
-      return jsonError("That username is already taken. Try signing in instead.", 409);
+      return jsonError(
+        "An account with that username or email already exists. Try signing in instead.",
+        409
+      );
     }
 
     const now = new Date().toISOString();
     targetProfile = {
       id: newId("prof"),
       auth_user_id: newId("auth"),
-      username,
-      email: `${username}@tolaram.christmas`,
+      username: rawIdentifier,
+      email,
       dev_password_hash: hashDevPassword(password),
       display_name: displayName,
       avatar_url: null,
