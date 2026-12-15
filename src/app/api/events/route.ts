@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, isUserPlatformAdmin, jsonError, jsonOk } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/store";
+import { getDb, saveDb } from "@/lib/db/store";
 import { createEventSchema } from "@/lib/validation/schemas";
 import { createEventService, ServiceError } from "@/lib/services/likewise-service";
 
@@ -83,7 +83,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const created = createEventService(profile, parsed.data);
+    const created = createEventService(profile, {
+      ...parsed.data,
+      auto_enroll_unassigned: Boolean(raw?.auto_enroll_unassigned),
+    });
+    await saveDb();
     return jsonOk(created, 201);
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

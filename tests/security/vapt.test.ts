@@ -19,6 +19,7 @@ import { updateEventSchema } from "@/lib/validation/schemas";
 import {
   adminResetUserPasswordService,
   changeOwnPasswordService,
+  createEventService,
   createWishlistItemService,
   executeAndPublishDrawService,
   getAdminStatisticsService,
@@ -27,6 +28,7 @@ import {
   getMyRecipientService,
   getMySantaService,
   getOrganiserDashboardService,
+  requireAdmin,
   savePreferenceService,
   sendAnonymousMessageService,
   submitClueService,
@@ -263,6 +265,139 @@ describe("VAPT Security & Functional QA Suite — Tolaram Secret Santa 2026", ()
 
     changeOwnPasswordService("u-kabir", "TempReset@2026", "KabirSecret@2026");
     assert.equal(verifyDevPassword("KabirSecret@2026", kabir.dev_password_hash), true);
+  });
+
+  it("VAPT-13: BCP backup requires Admin role and redacts all password hashes", () => {
+    const db = getDb();
+    assert.throws(() => requireAdmin("u-aarav"), /Administrator access is restricted/i);
+    assert.doesNotThrow(() => requireAdmin("prof-admin"));
+
+    // Simulate sanitized snapshot as produced by /api/admin/backup?format=json
+    const sanitizedProfiles = db.profiles.map((p) => sanitizeProfileForClient(p));
+    assert.ok(sanitizedProfiles.length > 0);
+    for (const sp of sanitizedProfiles) {
+      assert.ok(sp);
+      assert.equal("dev_password_hash" in sp, false);
+    }
+  });
+
+  it("VAPT-14: Multi-circle Late Joinees — Circle 2 auto-enrolls unassigned users & draws independently", async () => {
+    const db = getDb();
+    const adminProfile = db.profiles.find((p) => p.id === "prof-admin")!;
+
+    // 1. Register & enroll 3 participants in Circle 1 (CLEAN_EVENT_ID starts clean with 0 participants)
+    const circle1Users = [
+      { id: "u-c1-1", name: "Aarav Sharma", username: "aarav.sharma" },
+      { id: "u-c1-2", name: "Priya Nair", username: "priya.nair" },
+      { id: "u-c1-3", name: "Kabir Mehta", username: "kabir.mehta" },
+    ];
+    for (const u of circle1Users) {
+      db.profiles.push({
+        id: u.id,
+        auth_user_id: `auth-${u.id}`,
+        username: u.username,
+        email: `${u.username}@tolaram.local`,
+        dev_password_hash: hashDevPassword("Tolaram@123"),
+        display_name: u.name,
+        avatar_url: null,
+        nickname: null,
+        bio: null,
+        country_code: "IN",
+        currency_code: "INR",
+        timezone: "Asia/Kolkata",
+        privacy_settings: { ...adminProfile.privacy_settings },
+        onboarding_completed: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+      db.event_members.push({
+        id: `mem-${u.id}`,
+        event_id: CLEAN_EVENT_ID,
+        user_id: u.id,
+        role: "PARTICIPANT",
+        membership_status: "CONFIRMED",
+        joined_at: new Date().toISOString(),
+        confirmed_at: new Date().toISOString(),
+        discovery_completed: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    const draw1 = await executeAndPublishDrawService(CLEAN_EVENT_ID, "prof-admin");
+    assert.equal(draw1.participant_count, 3);
+
+    // 2. Three late joinees register after Circle 1 has already drawn
+    const lateUsers = [
+      { id: "u-late-1", name: "Rohan Das", username: "rohan.das" },
+      { id: "u-late-2", name: "Meera Nair", username: "meera.nair" },
+      { id: "u-late-3", name: "Vikram Rao", username: "vikram.rao" },
+    ];
+    for (const lu of lateUsers) {
+      db.profiles.push({
+        id: lu.id,
+        auth_user_id: `auth-${lu.id}`,
+        username: lu.username,
+        email: `${lu.username}@tolaram.local`,
+        dev_password_hash: hashDevPassword("Tolaram@123"),
+        display_name: lu.name,
+        avatar_url: null,
+        nickname: null,
+        bio: null,
+        country_code: "IN",
+        currency_code: "INR",
+        timezone: "Asia/Kolkata",
+        privacy_settings: { ...adminProfile.privacy_settings },
+        onboarding_completed: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    // 3. Organiser dashboard reports 3 unassigned late joinees
+    const dashBefore = getOrganiserDashboardService(CLEAN_EVENT_ID, "prof-admin");
+    assert.equal(dashBefore.unassigned_users_count, 3);
+
+    // 4. Admin creates Circle 2 with auto_enroll_unassigned=true
+    const now = Date.now();
+    const created = createEventService(adminProfile, {
+      name: "Tolaram Secret Santa — Circle 2 (Late Joinees)",
+      description: "Late joinees exchange",
+      currency_code: "INR",
+      minimum_budget: 500,
+      maximum_budget: 2000,
+      registration_deadline: new Date(now + 86400_000).toISOString(),
+      draw_at: new Date(now + 2 * 86400_000).toISOString(),
+      gift_exchange_at: new Date(now + 3 * 86400_000).toISOString(),
+      reveal_at: new Date(now + 4 * 86400_000).toISOString(),
+      timezone: "Asia/Kolkata",
+      visibility: "INVITE_ONLY",
+      delivery_method: "HYBRID",
+      auto_enroll_unassigned: true,
+    });
+
+    assert.equal(created.auto_enrolled_count, 3);
+
+    const dash2 = getOrganiserDashboardService(created.event.id, "prof-admin");
+    assert.equal(dash2.unassigned_users_count, 0);
+    assert.equal(dash2.all_circles.length, 2);
+    assert.equal(dash2.participants.length, 3); // Admin is non-participant
+
+    // 5. Run draw for Circle 2 independently
+    const draw2 = await executeAndPublishDrawService(created.event.id, "prof-admin");
+    assert.equal(draw2.participant_count, 3);
+
+    // 6. Verify Circle 1 and Circle 2 assignments remain completely isolated
+    const aaravRecipient = getMyRecipientService(CLEAN_EVENT_ID, "u-c1-1");
+    assert.ok(aaravRecipient.recipient);
+    assert.ok(["Priya Nair", "Kabir Mehta"].includes(aaravRecipient.recipient.display_name));
+
+    const rohanRecipient = getMyRecipientService(created.event.id, "u-late-1");
+    assert.ok(rohanRecipient.recipient);
+    assert.ok(["Meera Nair", "Vikram Rao"].includes(rohanRecipient.recipient.display_name));
+
+    // Circle 1 user cannot query Circle 2
+    assert.throws(() => getMyRecipientService(created.event.id, "u-c1-1"), /not an authorised member/i);
   });
 });
 

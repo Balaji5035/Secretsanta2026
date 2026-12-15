@@ -81,6 +81,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const match = pathname?.match(/^\/events\/([^/]+)/);
+    if (match && match[1] && match[1] !== "new") {
+      setEventId(match[1]);
+    }
+  }, [pathname]);
+
   const toggleDark = () => {
     const next = !dark;
     setDark(next);

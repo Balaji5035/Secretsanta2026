@@ -2,6 +2,7 @@
 
 import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Bell,
@@ -9,11 +10,15 @@ import {
   CheckCircle2,
   Copy,
   Database,
+  Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   KeyRound,
+  Layers,
   Link2,
   Megaphone,
+  Plus,
   RotateCcw,
   Shuffle,
   Sparkles,
@@ -90,6 +95,13 @@ interface OrganiserData {
   announcements: EventAnnouncement[];
   matches_tracker?: MatchRow[];
   persistent_storage_configured?: boolean;
+  all_circles?: Array<{
+    id: string;
+    name: string;
+    status: string;
+    participant_count: number;
+  }>;
+  unassigned_users_count?: number;
 }
 
 const GIFT_STATUS_BADGE: Record<
@@ -111,6 +123,7 @@ export default function OrganiserDashboardPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const router = useRouter();
   const [data, setData] = useState<OrganiserData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -154,6 +167,14 @@ export default function OrganiserDashboardPage({
   } | null>(null);
   const [newUserPassword, setNewUserPassword] = useState("");
   const [resetSuccessInfo, setResetSuccessInfo] = useState<string | null>(null);
+
+  // Create New Circle (Late Joinees) Modal
+  const [newCircleOpen, setNewCircleOpen] = useState(false);
+  const [newCircleName, setNewCircleName] = useState("Tolaram Secret Santa — Late Joinees Circle");
+  const [newCircleDesc, setNewCircleDesc] = useState(
+    "Second Secret Santa circle for late joinees (minimum 3 participants to draw)."
+  );
+  const [autoEnrollUnassigned, setAutoEnrollUnassigned] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -441,6 +462,49 @@ export default function OrganiserDashboardPage({
     }
   };
 
+  const handleCreateCircle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCircleName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const now = Date.now();
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newCircleName.trim(),
+          description: newCircleDesc.trim() || undefined,
+          currency_code: data?.event.currency_code || "INR",
+          minimum_budget: data?.event.minimum_budget ?? 500,
+          maximum_budget: data?.event.maximum_budget ?? 2000,
+          registration_deadline: new Date(now + 7 * 86400_000).toISOString(),
+          draw_at: new Date(now + 8 * 86400_000).toISOString(),
+          gift_exchange_at: new Date(now + 14 * 86400_000).toISOString(),
+          reveal_at: new Date(now + 15 * 86400_000).toISOString(),
+          timezone: data?.event.timezone || "Asia/Kolkata",
+          visibility: "INVITE_ONLY",
+          delivery_method: "HYBRID",
+          auto_enroll_unassigned: autoEnrollUnassigned,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not create new circle.");
+        return;
+      }
+      setNewCircleOpen(false);
+      const enrolledNote =
+        json.auto_enrolled_count > 0
+          ? ` (${json.auto_enrolled_count} unassigned joinee${json.auto_enrolled_count === 1 ? "" : "s"} auto-enrolled!)`
+          : "";
+      showToast(`New circle created${enrolledNote}`);
+      router.push(`/events/${json.event.id}/organiser`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) return <Skeleton className="h-96 w-full" />;
   if (!data) {
     return (
@@ -475,6 +539,58 @@ export default function OrganiserDashboardPage({
           {EVENT_STATUS_LABELS[event.status].label}
         </Badge>
       </div>
+
+      {/* Multi-Circle Switcher & Late Joinees Circle Creation */}
+      <Card className="p-4 border-festive-gold/30 bg-cream-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-forest-700 flex items-center gap-1.5 mr-1">
+              <Layers className="h-4 w-4 text-festive-red" /> Circles:
+            </span>
+            {(data.all_circles || [{ id: event.id, name: event.name, status: event.status, participant_count: participants.length }]).map((circle) => {
+              const active = circle.id === event.id;
+              return (
+                <Link
+                  key={circle.id}
+                  href={`/events/${circle.id}/organiser`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all border ${
+                    active
+                      ? "bg-festive-red text-white border-festive-red shadow-sm"
+                      : "bg-cream text-ink border-forest-700/15 hover:border-festive-red/40"
+                  }`}
+                >
+                  <span className="truncate max-w-[180px]">{circle.name}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                      active ? "bg-white/20 text-white" : "bg-forest-50 text-forest-700"
+                    }`}
+                  >
+                    {circle.participant_count}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2">
+            {typeof data.unassigned_users_count === "number" && data.unassigned_users_count > 0 && (
+              <Badge tone="gold">
+                {data.unassigned_users_count} unassigned late joinee{data.unassigned_users_count === 1 ? "" : "s"}
+              </Badge>
+            )}
+            <Button
+              size="sm"
+              variant="gold"
+              onClick={() => {
+                const count = (data.all_circles?.length || 1) + 1;
+                setNewCircleName(`Tolaram Secret Santa — Circle ${count} (Late Joinees)`);
+                setNewCircleOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" /> New Circle (Late Joinees)
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {/* Vercel Shared Persistence Advisory */}
       {data.persistent_storage_configured === false && (
@@ -712,6 +828,37 @@ export default function OrganiserDashboardPage({
         )}
       </Card>
 
+      {/* Business Continuity Plan (BCP) Database Backup */}
+      <Card className="p-5 space-y-3 border-forest-700/20 bg-cream-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-forest-700 flex items-center gap-2">
+              <Database className="h-5 w-5 text-forest-700" />
+              Database Backup (BCP)
+            </h2>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Download an offline snapshot right after running the match so assignments and gift
+              statuses are safely backed up for Business Continuity.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`/api/admin/backup?format=matches-csv&eventId=${encodeURIComponent(id)}`}
+              download
+            >
+              <Button size="sm" variant="secondary">
+                <FileSpreadsheet className="h-4 w-4" /> Download Matches CSV (Excel)
+              </Button>
+            </a>
+            <a href="/api/admin/backup?format=json" download>
+              <Button size="sm" variant="outline">
+                <Download className="h-4 w-4" /> Download Full DB (JSON)
+              </Button>
+            </a>
+          </div>
+        </div>
+      </Card>
+
       {/* Participants & Admin Password Reset */}
       <Card id="participants" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -786,6 +933,37 @@ export default function OrganiserDashboardPage({
             ))}
           </div>
         )}
+      </Card>
+
+      {/* Business Continuity Plan (BCP) Database Backup */}
+      <Card className="p-5 space-y-3 border-forest-700/20 bg-cream-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-forest-700 flex items-center gap-2">
+              <Database className="h-5 w-5 text-forest-700" />
+              Database Backup (BCP)
+            </h2>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Download an offline snapshot right after running the match so assignments and gift
+              statuses are safely backed up for Business Continuity.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`/api/admin/backup?format=matches-csv&eventId=${encodeURIComponent(id)}`}
+              download
+            >
+              <Button size="sm" variant="secondary">
+                <FileSpreadsheet className="h-4 w-4" /> Download Matches CSV (Excel)
+              </Button>
+            </a>
+            <a href="/api/admin/backup?format=json" download>
+              <Button size="sm" variant="outline">
+                <Download className="h-4 w-4" /> Download Full DB (JSON)
+              </Button>
+            </a>
+          </div>
+        </div>
       </Card>
 
       {/* Event Settings Editor */}
@@ -1083,6 +1261,62 @@ export default function OrganiserDashboardPage({
             </Button>
             <Button type="submit" variant="gold" loading={busy}>
               <KeyRound className="h-4 w-4" /> Save New Password
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create New Circle (Late Joinees) Modal */}
+      <Modal
+        open={newCircleOpen}
+        onClose={() => setNewCircleOpen(false)}
+        title="Create New Secret Santa Circle"
+      >
+        <form onSubmit={handleCreateCircle} className="space-y-4">
+          <p className="text-xs text-ink-muted leading-relaxed">
+            Create an independent Secret Santa circle for late joinees (or a separate team). Once
+            at least <strong>3 participants</strong> join this circle, you can run a separate Secret
+            Santa draw for them without affecting earlier circles.
+          </p>
+          <Input
+            label="Circle Name"
+            required
+            value={newCircleName}
+            onChange={(e) => setNewCircleName(e.target.value)}
+            placeholder="e.g. Tolaram Secret Santa — Late Joinees"
+          />
+          <Textarea
+            label="Description"
+            rows={2}
+            value={newCircleDesc}
+            onChange={(e) => setNewCircleDesc(e.target.value)}
+          />
+          <label className="flex items-start gap-2.5 rounded-2xl bg-forest-50 border border-forest-700/15 p-3 text-xs text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoEnrollUnassigned}
+              onChange={(e) => setAutoEnrollUnassigned(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded accent-festive-red"
+            />
+            <span>
+              <strong>Auto-enroll unassigned late joinees</strong>
+              {typeof data.unassigned_users_count === "number" && (
+                <span className="text-ink-muted">
+                  {" "}
+                  ({data.unassigned_users_count} currently unassigned)
+                </span>
+              )}
+              <span className="block text-ink-muted mt-0.5">
+                Automatically adds registered users who are not yet in any active circle.
+              </span>
+            </span>
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setNewCircleOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="gold" loading={busy}>
+              <Plus className="h-4 w-4" /> Create Circle
             </Button>
           </div>
         </form>

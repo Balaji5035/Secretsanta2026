@@ -38,6 +38,7 @@ interface EventWithMeta extends EventRecord {
 export default function HomePage() {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [eventsList, setEventsList] = useState<EventWithMeta[]>([]);
   const [christmasEvent, setChristmasEvent] = useState<EventWithMeta | null>(null);
   const [serverNow, setServerNow] = useState<string | undefined>();
   const [discoveryStats, setDiscoveryStats] = useState({
@@ -60,6 +61,7 @@ export default function HomePage() {
         if (eRes.ok) {
           const ed = await eRes.json();
           const list: EventWithMeta[] = ed.events || [];
+          setEventsList(list);
           const main =
             list.find((e) => e.id === "evt-christmas-2026") || list[0] || null;
           setChristmasEvent(main);
@@ -119,6 +121,50 @@ export default function HomePage() {
         </div>
         <Badge tone="forest">Secret Santa Participant 🎄</Badge>
       </div>
+
+      {/* Multi-Circle Switcher for Participants in >1 Circle */}
+      {eventsList.length > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-festive-gold/30 bg-cream-surface px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-forest-700">Your Circles:</span>
+            {eventsList.map((ev) => {
+              const active = christmasEvent?.id === ev.id;
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => setChristmasEvent(ev)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-all border ${
+                    active
+                      ? "bg-festive-red text-white border-festive-red shadow-sm"
+                      : "bg-cream text-ink border-forest-700/15 hover:border-festive-red/40"
+                  }`}
+                >
+                  {ev.name}
+                </button>
+              );
+            })}
+          </div>
+          <Link href="/circles" className="text-xs font-semibold text-festive-red hover:underline">
+            View all ({eventsList.length})
+          </Link>
+        </div>
+      )}
+
+      {/* Friendly State for Unassigned Late Joinees */}
+      {!christmasEvent && (
+        <Card className="p-6 border-festive-gold/40 bg-cream-surface space-y-2">
+          <h2 className="font-serif text-xl font-bold text-forest-700">
+            Waiting for a Secret Santa Circle 🎄
+          </h2>
+          <p className="text-sm text-ink-muted leading-relaxed">
+            The current circle has already completed its draw or hasn&apos;t opened for late
+            joinees yet. Complete your <strong>Discover My Vibe</strong> &amp;{" "}
+            <strong>Wishlist</strong> now so you&apos;re ready as soon as your Admin opens the
+            Late Joinees Circle or sends an invite link!
+          </p>
+        </Card>
+      )}
 
       {/* Main Christmas Hero Banner */}
       {christmasEvent && (

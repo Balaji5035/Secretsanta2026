@@ -168,6 +168,7 @@ export function createEventService(
     visibility: "PRIVATE" | "INVITE_ONLY";
     delivery_method: EventRecord["delivery_method"];
     configuration?: Partial<EventConfiguration>;
+    auto_enroll_unassigned?: boolean;
   }
 ) {
   const db = getDb();
@@ -187,10 +188,12 @@ export function createEventService(
     reveal_mode: "INDIVIDUAL",
     prevent_reciprocal: true,
     min_participants: 3,
-    organisation_name: "",
+    organisation_name: "Tolaram",
     additional_instructions: "",
     clue_count: 3,
     clue_release_mode: "MANUAL",
+    exclude_organiser_from_draw: true,
+    admin_can_view_matches: true,
     ...input.configuration,
   };
 
@@ -251,6 +254,52 @@ export function createEventService(
   db.event_members.push(ownerMember);
   db.event_invitations.push(invitation);
 
+  // Auto-enroll late joinees who are not yet in any active circle
+  let autoEnrolledCount = 0;
+  if (input.auto_enroll_unassigned) {
+    const activeNonAdminUserIdsInCircles = new Set(
+      db.event_members
+        .filter(
+          (m) =>
+            m.role === "PARTICIPANT" &&
+            (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED")
+        )
+        .map((m) => m.user_id)
+    );
+    const adminIds = new Set(
+      db.platform_roles
+        .filter((r) => r.role === "PLATFORM_ADMIN" && r.revoked_at === null)
+        .map((r) => r.user_id)
+    );
+
+    for (const p of db.profiles) {
+      if (p.id === actor.id || p.is_suspended || adminIds.has(p.id)) continue;
+      if (activeNonAdminUserIdsInCircles.has(p.id)) continue;
+      const hasPref = db.user_preferences.some((up) => up.user_id === p.id);
+      db.event_members.push({
+        id: newId("mem"),
+        event_id: eventId,
+        user_id: p.id,
+        role: "PARTICIPANT",
+        membership_status: "CONFIRMED",
+        joined_at: now,
+        confirmed_at: now,
+        discovery_completed: hasPref,
+        created_at: now,
+        updated_at: now,
+      });
+      createNotification({
+        userId: p.id,
+        eventId,
+        type: "EVENT_INVITATION",
+        title: `You've been added to ${event.name} 🎅`,
+        body: "Swipe your gift vibe cards and wishlist so you're ready for this circle's Secret Draw!",
+        deepLink: "/discover",
+      });
+      autoEnrolledCount++;
+    }
+  }
+
   // Seed default daily challenges if enabled
   if (config.daily_challenges) {
     const startBase = new Date(input.draw_at).getTime();
@@ -282,6 +331,7 @@ export function createEventService(
   return {
     event,
     membership: ownerMember,
+    auto_enrolled_count: autoEnrolledCount,
     invitation: {
       id: invitation.id,
       token: rawToken,
@@ -1833,6 +1883,36 @@ export function getOrganiserDashboardService(eventId: string, actorId: string) {
       })
     : undefined;
 
+  const adminIds = new Set(
+    db.platform_roles
+      .filter((r) => r.role === "PLATFORM_ADMIN" && r.revoked_at === null)
+      .map((r) => r.user_id)
+  );
+  const assignedParticipantIds = new Set(
+    db.event_members
+      .filter(
+        (m) =>
+          m.role === "PARTICIPANT" &&
+          (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED")
+      )
+      .map((m) => m.user_id)
+  );
+  const unassignedUsersCount = db.profiles.filter(
+    (p) => !p.is_suspended && !adminIds.has(p.id) && !assignedParticipantIds.has(p.id)
+  ).length;
+
+  const allCirclesSummary = db.events.map((ev) => ({
+    id: ev.id,
+    name: ev.name,
+    status: ev.status,
+    participant_count: db.event_members.filter(
+      (m) =>
+        m.event_id === ev.id &&
+        m.role === "PARTICIPANT" &&
+        (m.membership_status === "CONFIRMED" || m.membership_status === "JOINED")
+    ).length,
+  }));
+
   return {
     event,
     participants: members,
@@ -1860,6 +1940,8 @@ export function getOrganiserDashboardService(eventId: string, actorId: string) {
     },
     announcements,
     ...(matchesTracker !== undefined ? { matches_tracker: matchesTracker } : {}),
+    all_circles: allCirclesSummary,
+    unassigned_users_count: unassignedUsersCount,
     persistent_storage_configured: isPersistentRemoteStoreConfigured(),
   };
 }
