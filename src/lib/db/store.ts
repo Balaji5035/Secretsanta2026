@@ -88,21 +88,28 @@ export async function hydrateDb(): Promise<DatabaseState> {
         if (json.result) {
           const parsed = JSON.parse(json.result) as DatabaseState;
           if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
-            globalForStore.__likewiseDb = parsed;
+            persistDb(parsed, true);
             return parsed;
           }
+        } else if (json.result === null) {
+          // Key does not exist in Redis yet — seed once and flush
+          const db = getDb();
+          await flushDbToRemote(db);
+          return db;
         }
+      } else {
+        console.error("Remote Redis GET failed:", res.status);
+        // Never overwrite Redis with a fresh empty DB on transient GET failure
+        return globalForStore.__likewiseDb ?? getDb();
       }
-    } catch {
-      // Fall through cleanly to local/seeded state
+    } catch (err) {
+      console.error("Remote Redis GET error:", err);
+      // Never overwrite Redis with a fresh empty DB on transient network error
+      return globalForStore.__likewiseDb ?? getDb();
     }
   }
 
-  const db = getDb();
-  if (redis) {
-    await flushDbToRemote(db);
-  }
-  return db;
+  return getDb();
 }
 
 export async function flushDbToRemote(db: DatabaseState): Promise<void> {
@@ -167,11 +174,12 @@ export function getDb(): DatabaseState {
       ? buildDemoDatabaseState()
       : buildCleanChristmasState();
   globalForStore.__likewiseDb = seeded;
-  persistDb(seeded);
+  // Never overwrite remote Redis from a synchronous fallback seed; hydrateDb() seeds Redis only when key === null
+  persistDb(seeded, Boolean(getRedisRestConfig()));
   return seeded;
 }
 
-export function persistDb(db: DatabaseState): void {
+export function persistDb(db: DatabaseState, skipRemote = false): void {
   globalForStore.__likewiseDb = db;
   if (process.env.VITEST) return;
 
@@ -185,13 +193,15 @@ export function persistDb(db: DatabaseState): void {
     // Non-fatal on read-only FS
   }
 
-  // Fire-and-forget sync for synchronous callers; async routes also await saveDb()
-  void flushDbToRemote(db);
+  if (!skipRemote) {
+    // Fire-and-forget sync for synchronous callers; async routes await saveDb()
+    void flushDbToRemote(db);
+  }
 }
 
 export async function saveDb(): Promise<void> {
-  const db = getDb();
-  persistDb(db);
+  const db = globalForStore.__likewiseDb ?? getDb();
+  persistDb(db, true);
   await flushDbToRemote(db);
 }
 
