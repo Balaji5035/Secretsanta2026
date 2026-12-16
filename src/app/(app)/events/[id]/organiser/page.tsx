@@ -191,6 +191,11 @@ export default function OrganiserDashboardPage({
   );
   const [autoEnrollUnassigned, setAutoEnrollUnassigned] = useState(true);
 
+  // Bulk Import Participants Modal
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [bulkLines, setBulkLines] = useState("");
+  const [bulkDefaultPassword, setBulkDefaultPassword] = useState("Tolaram@2026");
+
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/events/${id}/organiser`, { cache: "no-store" });
@@ -574,6 +579,37 @@ export default function OrganiserDashboardPage({
     }
   };
 
+  const handleBulkImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bulkLines.trim() || bulkDefaultPassword.trim().length < 6) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/users/bulk-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_id: id,
+          default_password: bulkDefaultPassword.trim(),
+          raw_lines: bulkLines,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not import participants.");
+        return;
+      }
+      setBulkImportOpen(false);
+      setBulkLines("");
+      showToast(
+        `Imported ${json.created_count} new account(s), enrolled ${json.enrolled_count} into circle!`
+      );
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) return <Skeleton className="h-96 w-full" />;
   if (!data) {
     return (
@@ -949,6 +985,9 @@ export default function OrganiserDashboardPage({
               Reset any participant’s password if they forget it, or remove participants before the draw.
             </p>
           </div>
+          <Button size="sm" variant="outline" onClick={() => setBulkImportOpen(true)}>
+            <Plus className="h-4 w-4" /> Bulk Import Participants
+          </Button>
         </div>
 
         {participants.length === 0 ? (
@@ -1437,6 +1476,44 @@ export default function OrganiserDashboardPage({
             </Button>
             <Button type="submit" variant="gold" loading={busy}>
               <Plus className="h-4 w-4" /> Create Circle
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Bulk Import Participants Modal */}
+      <Modal
+        open={bulkImportOpen}
+        onClose={() => setBulkImportOpen(false)}
+        title="Bulk Import Participants"
+      >
+        <form onSubmit={handleBulkImport} className="space-y-4">
+          <p className="text-xs text-ink-muted leading-relaxed">
+            Paste one participant per line as <strong>Display Name, email</strong> (or just{" "}
+            <strong>email</strong>). Existing accounts won&apos;t be overwritten, and all new
+            accounts will be enrolled into this circle with the default password below.
+          </p>
+          <Input
+            label="Default Password (min 6 characters)"
+            required
+            minLength={6}
+            value={bulkDefaultPassword}
+            onChange={(e) => setBulkDefaultPassword(e.target.value)}
+          />
+          <Textarea
+            label="Participants (one per line)"
+            rows={8}
+            required
+            placeholder={"Vaishak R, vaishak.r@tolaram.com\nDishaa Agarwal, dishaa.agarwal@tolaram.com"}
+            value={bulkLines}
+            onChange={(e) => setBulkLines(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setBulkImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="gold" loading={busy}>
+              <Upload className="h-4 w-4" /> Import Participants
             </Button>
           </div>
         </form>
