@@ -115,6 +115,46 @@ export async function hydrateDb(): Promise<DatabaseState> {
           const primary = rows.find((r) => r.key === REMOTE_REDIS_KEY)?.data;
           const backup = rows.find((r) => r.key === REMOTE_BACKUP_KEY)?.data;
           const chosen = primary ?? backup;
+          const redisFallback = getRedisRestConfig();
+
+          // One-time auto-migration: if Supabase is empty or only has the default admin seed,
+          // check if Upstash Redis still holds live participants and migrate them into Supabase.
+          if (redisFallback && (!chosen || chosen.profiles.length <= 1)) {
+            for (const rKey of [REMOTE_REDIS_KEY, REMOTE_BACKUP_KEY]) {
+              try {
+                const rRes = await fetch(`${redisFallback.url}/get/${rKey}`, {
+                  headers: { Authorization: `Bearer ${redisFallback.token}` },
+                  cache: "no-store",
+                });
+                if (rRes.ok) {
+                  const rJson = (await rRes.json()) as {
+                    result?: string | DatabaseState | null;
+                  };
+                  if (rJson.result) {
+                    const rParsed = (
+                      typeof rJson.result === "string"
+                        ? JSON.parse(rJson.result)
+                        : rJson.result
+                    ) as DatabaseState;
+                    if (
+                      rParsed &&
+                      Array.isArray(rParsed.profiles) &&
+                      rParsed.profiles.length > 1 &&
+                      Array.isArray(rParsed.events)
+                    ) {
+                      globalForStore.__likewiseHydratedFromRemote = true;
+                      persistDb(rParsed, true);
+                      await flushDbToRemote(rParsed);
+                      return rParsed;
+                    }
+                  }
+                }
+              } catch {
+                // Ignore and fall through cleanly
+              }
+            }
+          }
+
           if (chosen && Array.isArray(chosen.profiles) && Array.isArray(chosen.events)) {
             globalForStore.__likewiseHydratedFromRemote = true;
             persistDb(chosen, true);
