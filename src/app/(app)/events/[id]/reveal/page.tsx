@@ -1,8 +1,9 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import {
   Camera,
   CheckCircle2,
@@ -65,7 +66,7 @@ export default function GrandRevealPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadStatus = async () => {
+  const loadStatus = useCallback(async () => {
     try {
       const res = await fetch(`/api/events/${id}/reveal-status`, {
         cache: "no-store",
@@ -74,11 +75,13 @@ export default function GrandRevealPage({
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     loadStatus();
-  }, [id]);
+  }, [loadStatus]);
+
+  useLiveRefresh(loadStatus, 10_000);
 
   const playGentleChime = () => {
     if (!soundEnabled || typeof window === "undefined") return;

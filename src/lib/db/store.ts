@@ -23,6 +23,7 @@ const STORE_DIR = process.env.VERCEL
   : path.join(process.cwd(), "data");
 const STORE_PATH = path.join(STORE_DIR, "dev-store.json");
 const REMOTE_REDIS_KEY = "tolaram_secret_santa_db_v2";
+const REMOTE_BACKUP_KEY = "tolaram_secret_santa_db_v2_backup";
 
 const globalForStore = globalThis as unknown as {
   __likewiseDb?: DatabaseState;
@@ -30,6 +31,17 @@ const globalForStore = globalThis as unknown as {
   __likewiseDrawLocks?: Set<string>;
   __likewiseHydratedFromRemote?: boolean;
 };
+
+function getSupabaseStoreConfig(): { url: string; serviceKey: string } | null {
+  const url = (
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    ""
+  ).replace(/\/+$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  if (!url || !serviceKey) return null;
+  return { url, serviceKey };
+}
 
 function getRedisRestConfig(): { url: string; token: string } | null {
   const url = (
@@ -46,7 +58,9 @@ function getRedisRestConfig(): { url: string; token: string } | null {
 }
 
 export function isPersistentRemoteStoreConfigured(): boolean {
-  return Boolean(getRedisRestConfig() || isSupabaseConfigured());
+  return Boolean(
+    getSupabaseStoreConfig() || getRedisRestConfig() || isSupabaseConfigured()
+  );
 }
 
 function ensureLocks(): Set<string> {
@@ -58,7 +72,11 @@ function ensureLocks(): Set<string> {
 
 export function isLocalDevMode(): boolean {
   if (isProductionEnvironment()) {
-    if (!isSupabaseConfigured() && !getRedisRestConfig()) {
+    if (
+      !isSupabaseConfigured() &&
+      !getSupabaseStoreConfig() &&
+      !getRedisRestConfig()
+    ) {
       throw new Error(
         "CRITICAL: Configure Supabase or Upstash Redis/Vercel KV environment variables in production."
       );
@@ -77,6 +95,56 @@ export async function hydrateDb(): Promise<DatabaseState> {
     return getDb();
   }
 
+  // 1. Prefer Supabase Postgres (Option 1) if SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are configured
+  const supa = getSupabaseStoreConfig();
+  if (supa) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(
+          `${supa.url}/rest/v1/app_state?key=in.(${REMOTE_REDIS_KEY},${REMOTE_BACKUP_KEY})&select=key,data`,
+          {
+            headers: {
+              apikey: supa.serviceKey,
+              Authorization: `Bearer ${supa.serviceKey}`,
+            },
+            cache: "no-store",
+          }
+        );
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{ key: string; data: DatabaseState }>;
+          const primary = rows.find((r) => r.key === REMOTE_REDIS_KEY)?.data;
+          const backup = rows.find((r) => r.key === REMOTE_BACKUP_KEY)?.data;
+          const chosen = primary ?? backup;
+          if (chosen && Array.isArray(chosen.profiles) && Array.isArray(chosen.events)) {
+            globalForStore.__likewiseHydratedFromRemote = true;
+            persistDb(chosen, true);
+            if (!primary && backup) {
+              await flushDbToRemote(chosen);
+            }
+            return chosen;
+          }
+          // Neither primary nor backup exists yet — seed once and flush
+          globalForStore.__likewiseHydratedFromRemote = true;
+          const db = getDb();
+          await flushDbToRemote(db);
+          return db;
+        }
+        console.error("Supabase app_state GET failed:", res.status);
+      } catch (err) {
+        console.error("Supabase app_state GET error:", err);
+      }
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+
+    if (globalForStore.__likewiseDb) {
+      return globalForStore.__likewiseDb;
+    }
+    throw new Error("Database temporarily unavailable. Please retry in a moment.");
+  }
+
+  // 2. Fallback to Upstash Redis / Vercel KV if configured
   const redis = getRedisRestConfig();
   if (redis) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -86,15 +154,49 @@ export async function hydrateDb(): Promise<DatabaseState> {
           cache: "no-store",
         });
         if (res.ok) {
-          const json = (await res.json()) as { result?: string | null };
+          const json = (await res.json()) as { result?: string | DatabaseState | null };
           if (json.result) {
-            const parsed = JSON.parse(json.result) as DatabaseState;
+            const parsed = (
+              typeof json.result === "string" ? JSON.parse(json.result) : json.result
+            ) as DatabaseState;
             if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
               globalForStore.__likewiseHydratedFromRemote = true;
               persistDb(parsed, true);
               return parsed;
             }
           } else if (json.result === null) {
+            // Check shadow backup key before ever seeding an empty state
+            try {
+              const bRes = await fetch(`${redis.url}/get/${REMOTE_BACKUP_KEY}`, {
+                headers: { Authorization: `Bearer ${redis.token}` },
+                cache: "no-store",
+              });
+              if (bRes.ok) {
+                const bJson = (await bRes.json()) as {
+                  result?: string | DatabaseState | null;
+                };
+                if (bJson.result) {
+                  const backupParsed = (
+                    typeof bJson.result === "string"
+                      ? JSON.parse(bJson.result)
+                      : bJson.result
+                  ) as DatabaseState;
+                  if (
+                    backupParsed &&
+                    Array.isArray(backupParsed.profiles) &&
+                    Array.isArray(backupParsed.events)
+                  ) {
+                    globalForStore.__likewiseHydratedFromRemote = true;
+                    persistDb(backupParsed, true);
+                    await flushDbToRemote(backupParsed);
+                    return backupParsed;
+                  }
+                }
+              }
+            } catch {
+              // Fall through to initial seed only if backup also unavailable
+            }
+
             // Key does not exist in Redis yet — seed once and flush
             globalForStore.__likewiseHydratedFromRemote = true;
             const db = getDb();
@@ -124,6 +226,41 @@ export async function hydrateDb(): Promise<DatabaseState> {
 
 export async function flushDbToRemote(db: DatabaseState): Promise<void> {
   if (process.env.VITEST) return;
+
+  const supa = getSupabaseStoreConfig();
+  if (supa) {
+    if (!globalForStore.__likewiseHydratedFromRemote) {
+      console.error("Refused Supabase app_state UPSERT from unhydrated serverless instance.");
+      return;
+    }
+    try {
+      const nowIso = new Date().toISOString();
+      const rows = [
+        { key: REMOTE_REDIS_KEY, data: db, updated_at: nowIso },
+        ...(db.profiles.length > 1
+          ? [{ key: REMOTE_BACKUP_KEY, data: db, updated_at: nowIso }]
+          : []),
+      ];
+      const res = await fetch(`${supa.url}/rest/v1/app_state?on_conflict=key`, {
+        method: "POST",
+        headers: {
+          apikey: supa.serviceKey,
+          Authorization: `Bearer ${supa.serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates",
+        },
+        body: JSON.stringify(rows),
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        console.error("Supabase app_state UPSERT failed:", res.status);
+      }
+    } catch (err) {
+      console.error("Supabase app_state UPSERT error:", err);
+    }
+    return;
+  }
+
   const redis = getRedisRestConfig();
   if (!redis) return;
   if (!globalForStore.__likewiseHydratedFromRemote) {
@@ -132,6 +269,7 @@ export async function flushDbToRemote(db: DatabaseState): Promise<void> {
   }
 
   try {
+    const serialized = JSON.stringify(db);
     // Use canonical Upstash / Vercel KV command array endpoint for reliable JSON persistence
     const res = await fetch(redis.url, {
       method: "POST",
@@ -139,15 +277,34 @@ export async function flushDbToRemote(db: DatabaseState): Promise<void> {
         Authorization: `Bearer ${redis.token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(["SET", REMOTE_REDIS_KEY, JSON.stringify(db)]),
+      body: JSON.stringify(["SET", REMOTE_REDIS_KEY, serialized]),
       cache: "no-store",
     });
     if (!res.ok) {
       console.error("Remote Redis SET failed:", res.status);
     }
+
+    // Keep an automatic shadow backup whenever real participants exist (>1 profile)
+    if (db.profiles.length > 1) {
+      await fetch(redis.url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${redis.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(["SET", REMOTE_BACKUP_KEY, serialized]),
+        cache: "no-store",
+      }).catch(() => {});
+    }
   } catch (err) {
     console.error("Remote Redis SET error:", err);
   }
+}
+
+export async function restoreDbFromBackup(nextDb: DatabaseState): Promise<void> {
+  globalForStore.__likewiseHydratedFromRemote = true;
+  persistDb(nextDb, true);
+  await flushDbToRemote(nextDb);
 }
 
 export function getDb(): DatabaseState {
@@ -188,8 +345,8 @@ export function getDb(): DatabaseState {
       ? buildDemoDatabaseState()
       : buildCleanChristmasState();
   globalForStore.__likewiseDb = seeded;
-  // Never overwrite remote Redis from a synchronous fallback seed; hydrateDb() seeds Redis only when key === null
-  persistDb(seeded, Boolean(getRedisRestConfig()));
+  // Never overwrite remote store from a synchronous fallback seed; hydrateDb() seeds only when empty
+  persistDb(seeded, Boolean(getSupabaseStoreConfig() || getRedisRestConfig()));
   return seeded;
 }
 

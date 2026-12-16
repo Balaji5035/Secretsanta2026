@@ -1,7 +1,8 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import {
   Camera,
   Flame,
@@ -58,16 +59,24 @@ export default function CircleHubPage({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetch(`/api/events/${id}`, { cache: "no-store" })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error || "Unable to load circle.");
-        setData(j);
-      })
-      .catch((e) => setError((e as Error).message))
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/events/${id}`, { cache: "no-store" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Unable to load circle.");
+      setData(j);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useLiveRefresh(load, 10_000);
 
   if (loading) {
     return (

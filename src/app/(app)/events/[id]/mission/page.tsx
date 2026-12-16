@@ -1,8 +1,9 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import {
   Ban,
   Check,
@@ -80,7 +81,7 @@ export default function SecretMissionPage({
   const [sendingClue, setSendingClue] = useState(false);
   const [clueToast, setClueToast] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/events/${id}/my-recipient`, { cache: "no-store" });
       if (res.ok) {
@@ -92,11 +93,13 @@ export default function SecretMissionPage({
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     load();
-  }, [id]);
+  }, [load]);
+
+  useLiveRefresh(load, 10_000);
 
   const updateProgress = async (next: GiftProgressStatus) => {
     setProgress(next);

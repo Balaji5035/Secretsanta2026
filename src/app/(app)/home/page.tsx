@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import {
   ArrowRight,
   Camera,
@@ -48,50 +49,56 @@ export default function HomePage() {
   });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const [pRes, eRes, dRes] = await Promise.all([
-          fetch("/api/profile", { cache: "no-store" }),
-          fetch("/api/events", { cache: "no-store" }),
-          fetch("/api/discovery/cards", { cache: "no-store" }),
-        ]);
+  const load = useCallback(async () => {
+    try {
+      const [pRes, eRes, dRes] = await Promise.all([
+        fetch("/api/profile", { cache: "no-store" }),
+        fetch("/api/events", { cache: "no-store" }),
+        fetch("/api/discovery/cards", { cache: "no-store" }),
+      ]);
 
-        let mainEventId = "evt-christmas-2026";
-        if (eRes.ok) {
-          const ed = await eRes.json();
-          const list: EventWithMeta[] = ed.events || [];
-          setEventsList(list);
+      let mainEventId = "evt-christmas-2026";
+      if (eRes.ok) {
+        const ed = await eRes.json();
+        const list: EventWithMeta[] = ed.events || [];
+        setEventsList(list);
+        setChristmasEvent((prev) => {
+          const kept = prev ? list.find((e) => e.id === prev.id) : undefined;
           const main =
-            list.find((e) => e.id === "evt-christmas-2026") || list[0] || null;
-          setChristmasEvent(main);
+            kept || list.find((e) => e.id === "evt-christmas-2026") || list[0] || null;
           if (main) mainEventId = main.id;
-          setServerNow(ed.server_now);
-        }
-
-        if (pRes.ok) {
-          const pd = await pRes.json();
-          if (pd.is_admin) {
-            router.replace(`/events/${mainEventId}/organiser`);
-            return;
-          }
-          setProfile(pd.profile);
-        }
-
-        if (dRes.ok) {
-          const dd = await dRes.json();
-          setDiscoveryStats({
-            rated: dd.rated_count || 0,
-            total: dd.total_count || 18,
-            personality: dd.personality?.personalityType || "",
-          });
-        }
-      } finally {
-        setLoading(false);
+          return main;
+        });
+        setServerNow(ed.server_now);
       }
+
+      if (pRes.ok) {
+        const pd = await pRes.json();
+        if (pd.is_admin) {
+          router.replace(`/events/${mainEventId}/organiser`);
+          return;
+        }
+        setProfile(pd.profile);
+      }
+
+      if (dRes.ok) {
+        const dd = await dRes.json();
+        setDiscoveryStats({
+          rated: dd.rated_count || 0,
+          total: dd.total_count || 18,
+          personality: dd.personality?.personalityType || "",
+        });
+      }
+    } finally {
+      setLoading(false);
     }
-    load();
   }, [router]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useLiveRefresh(load, 10_000);
 
   if (loading) {
     return (

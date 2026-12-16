@@ -23,6 +23,7 @@ import {
   Shuffle,
   Sparkles,
   Trash2,
+  Upload,
   UserMinus,
 } from "lucide-react";
 import QRCode from "qrcode";
@@ -104,6 +105,16 @@ interface OrganiserData {
   unassigned_users_count?: number;
 }
 
+function toLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
 const GIFT_STATUS_BADGE: Record<
   GiftProgressStatus,
   { label: string; tone: "red" | "gold" | "forest" | "neutral" }
@@ -148,6 +159,8 @@ export default function OrganiserDashboardPage({
   const [editMinBudget, setEditMinBudget] = useState("15000");
   const [editMaxBudget, setEditMaxBudget] = useState("30000");
   const [editRegDeadline, setEditRegDeadline] = useState("");
+  const [editDrawAt, setEditDrawAt] = useState("");
+  const [editGiftExchangeAt, setEditGiftExchangeAt] = useState("");
   const [editRevealAt, setEditRevealAt] = useState("");
 
   // Generated invite display
@@ -188,8 +201,10 @@ export default function OrganiserDashboardPage({
       setEditCurrency(json.event.currency_code || "NGN");
       setEditMinBudget(String(json.event.minimum_budget ?? 0));
       setEditMaxBudget(String(json.event.maximum_budget ?? 0));
-      setEditRegDeadline((json.event.registration_deadline || "").slice(0, 16));
-      setEditRevealAt((json.event.reveal_at || "").slice(0, 16));
+      setEditRegDeadline(toLocalDateTimeInput(json.event.registration_deadline));
+      setEditDrawAt(toLocalDateTimeInput(json.event.draw_at));
+      setEditGiftExchangeAt(toLocalDateTimeInput(json.event.gift_exchange_at));
+      setEditRevealAt(toLocalDateTimeInput(json.event.reveal_at));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -434,11 +449,18 @@ export default function OrganiserDashboardPage({
           ...(editRegDeadline
             ? { registration_deadline: new Date(editRegDeadline).toISOString() }
             : {}),
+          ...(editDrawAt ? { draw_at: new Date(editDrawAt).toISOString() } : {}),
+          ...(editGiftExchangeAt
+            ? { gift_exchange_at: new Date(editGiftExchangeAt).toISOString() }
+            : {}),
           ...(editRevealAt ? { reveal_at: new Date(editRevealAt).toISOString() } : {}),
         }),
       });
       const json = await res.json();
       if (!res.ok) return setError(json.error || "Could not save settings.");
+      if (json.event) {
+        setData((prev) => (prev ? { ...prev, event: json.event } : prev));
+      }
       showToast("Tolaram Secret Santa details updated!");
       await load();
     } finally {
@@ -517,6 +539,36 @@ export default function OrganiserDashboardPage({
           : "";
       showToast(`New circle created${enrolledNote}`);
       router.push(`/events/${json.event.id}/organiser`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestoreBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch("/api/admin/backup/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not restore backup file.");
+        return;
+      }
+      showToast(
+        `Restored ${json.profiles_count} profile(s) & ${json.events_count} circle(s) from BCP backup!`
+      );
+      await load();
+    } catch (err) {
+      setError((err as Error).message || "Invalid JSON backup file.");
     } finally {
       setBusy(false);
     }
@@ -870,6 +922,18 @@ export default function OrganiserDashboardPage({
                 <Download className="h-4 w-4" /> Download Full DB (JSON)
               </Button>
             </a>
+            <label className="inline-flex cursor-pointer">
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={handleRestoreBackup}
+                disabled={busy}
+              />
+              <span className="inline-flex items-center justify-center gap-1.5 rounded-full border border-forest-700/20 bg-cream px-3.5 py-2 text-xs font-semibold text-forest-700 hover:bg-forest-50 transition-colors">
+                <Upload className="h-4 w-4" /> Restore DB (JSON)
+              </span>
+            </label>
           </div>
         </div>
       </Card>
@@ -977,6 +1041,18 @@ export default function OrganiserDashboardPage({
                 <Download className="h-4 w-4" /> Download Full DB (JSON)
               </Button>
             </a>
+            <label className="inline-flex cursor-pointer">
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={handleRestoreBackup}
+                disabled={busy}
+              />
+              <span className="inline-flex items-center justify-center gap-1.5 rounded-full border border-forest-700/20 bg-cream px-3.5 py-2 text-xs font-semibold text-forest-700 hover:bg-forest-50 transition-colors">
+                <Upload className="h-4 w-4" /> Restore DB (JSON)
+              </span>
+            </label>
           </div>
         </div>
       </Card>
@@ -1013,6 +1089,18 @@ export default function OrganiserDashboardPage({
             type="datetime-local"
             value={editRegDeadline}
             onChange={(e) => setEditRegDeadline(e.target.value)}
+          />
+          <Input
+            label="Secret Draw Date & Time"
+            type="datetime-local"
+            value={editDrawAt}
+            onChange={(e) => setEditDrawAt(e.target.value)}
+          />
+          <Input
+            label="Gift Exchange Date & Time"
+            type="datetime-local"
+            value={editGiftExchangeAt}
+            onChange={(e) => setEditGiftExchangeAt(e.target.value)}
           />
           <Input
             label="Grand Reveal Date & Time"
