@@ -144,9 +144,10 @@ export default function OrganiserDashboardPage({
 
   // Event settings editor
   const [editName, setEditName] = useState("");
-  const [editCurrency, setEditCurrency] = useState("INR");
-  const [editMinBudget, setEditMinBudget] = useState("500");
-  const [editMaxBudget, setEditMaxBudget] = useState("2000");
+  const [editCurrency, setEditCurrency] = useState("NGN");
+  const [editMinBudget, setEditMinBudget] = useState("15000");
+  const [editMaxBudget, setEditMaxBudget] = useState("30000");
+  const [editRegDeadline, setEditRegDeadline] = useState("");
   const [editRevealAt, setEditRevealAt] = useState("");
 
   // Generated invite display
@@ -154,6 +155,7 @@ export default function OrganiserDashboardPage({
     token: string;
     joinCode: string;
     qr: string;
+    expiresAt: string;
   } | null>(null);
 
   // Reset draw confirmation modal
@@ -183,9 +185,10 @@ export default function OrganiserDashboardPage({
       if (!res.ok) throw new Error(json.error || "Admin access required.");
       setData(json);
       setEditName(json.event.name || "");
-      setEditCurrency(json.event.currency_code || "INR");
+      setEditCurrency(json.event.currency_code || "NGN");
       setEditMinBudget(String(json.event.minimum_budget ?? 0));
       setEditMaxBudget(String(json.event.maximum_budget ?? 0));
+      setEditRegDeadline((json.event.registration_deadline || "").slice(0, 16));
       setEditRevealAt((json.event.reveal_at || "").slice(0, 16));
     } catch (e) {
       setError((e as Error).message);
@@ -206,26 +209,37 @@ export default function OrganiserDashboardPage({
 
   const generateInvite = async (revokeExisting = false) => {
     setBusy(true);
+    setError(null);
     try {
       const res = await fetch(`/api/events/${id}/invitations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revoke_existing: revokeExisting }),
+        body: JSON.stringify({
+          revoke_existing: revokeExisting,
+          ...(data?.event.registration_deadline
+            ? { expires_at: data.event.registration_deadline }
+            : {}),
+        }),
       });
       const json = await res.json();
-      if (!res.ok) return setError(json.error);
+      if (!res.ok) return setError(json.error || "Could not generate invitation.");
       const url = `${window.location.origin}/join/${json.invitation.token}`;
       const qr = await QRCode.toDataURL(url, {
-        width: 180,
+        width: 220,
+        margin: 2,
+        errorCorrectionLevel: "M",
         color: { dark: "#991B1B", light: "#FFF8F7" },
       });
       setNewInvite({
         token: json.invitation.token,
         joinCode: json.invitation.join_code,
         qr,
+        expiresAt: json.invitation.expires_at,
       });
       showToast("Fresh invitation link & QR code generated.");
       await load();
+    } catch (err) {
+      setError((err as Error).message || "Could not generate QR code.");
     } finally {
       setBusy(false);
     }
@@ -417,6 +431,9 @@ export default function OrganiserDashboardPage({
           currency_code: editCurrency,
           minimum_budget: Number(editMinBudget) || 0,
           maximum_budget: Number(editMaxBudget) || 0,
+          ...(editRegDeadline
+            ? { registration_deadline: new Date(editRegDeadline).toISOString() }
+            : {}),
           ...(editRevealAt ? { reveal_at: new Date(editRevealAt).toISOString() } : {}),
         }),
       });
@@ -475,9 +492,9 @@ export default function OrganiserDashboardPage({
         body: JSON.stringify({
           name: newCircleName.trim(),
           description: newCircleDesc.trim() || undefined,
-          currency_code: data?.event.currency_code || "INR",
-          minimum_budget: data?.event.minimum_budget ?? 500,
-          maximum_budget: data?.event.maximum_budget ?? 2000,
+          currency_code: data?.event.currency_code || "NGN",
+          minimum_budget: data?.event.minimum_budget ?? 15000,
+          maximum_budget: data?.event.maximum_budget ?? 30000,
           registration_deadline: new Date(now + 7 * 86400_000).toISOString(),
           draw_at: new Date(now + 8 * 86400_000).toISOString(),
           gift_exchange_at: new Date(now + 14 * 86400_000).toISOString(),
@@ -553,17 +570,15 @@ export default function OrganiserDashboardPage({
                 <Link
                   key={circle.id}
                   href={`/events/${circle.id}/organiser`}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all border ${
-                    active
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all border ${active
                       ? "bg-festive-red text-white border-festive-red shadow-sm"
                       : "bg-cream text-ink border-forest-700/15 hover:border-festive-red/40"
-                  }`}
+                    }`}
                 >
                   <span className="truncate max-w-[180px]">{circle.name}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                      active ? "bg-white/20 text-white" : "bg-forest-50 text-forest-700"
-                    }`}
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? "bg-white/20 text-white" : "bg-forest-50 text-forest-700"
+                      }`}
                   >
                     {circle.participant_count}
                   </span>
@@ -994,6 +1009,12 @@ export default function OrganiserDashboardPage({
             </select>
           </div>
           <Input
+            label="Registration & Invite Deadline"
+            type="datetime-local"
+            value={editRegDeadline}
+            onChange={(e) => setEditRegDeadline(e.target.value)}
+          />
+          <Input
             label="Grand Reveal Date & Time"
             type="datetime-local"
             value={editRevealAt}
@@ -1051,28 +1072,39 @@ export default function OrganiserDashboardPage({
           {newInvite && (
             <div className="rounded-2xl bg-cream-beige/70 p-4 flex flex-col sm:flex-row items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={newInvite.qr} alt="QR Invite" className="rounded-xl" width={120} height={120} />
+              <img src={newInvite.qr} alt="QR Invite" className="rounded-xl border border-forest-700/15 bg-white p-1" width={140} height={140} />
               <div className="space-y-2 flex-1 min-w-0">
                 <p className="text-xs font-semibold text-forest-700">
                   Join Code: <span className="font-mono text-base">{newInvite.joinCode}</span>
+                </p>
+                <p className="text-[11px] text-ink-muted">
+                  Invite Valid Until:{" "}
+                  <strong>{new Date(newInvite.expiresAt).toLocaleString()}</strong>
                 </p>
                 <p className="text-xs text-ink-muted break-all">
                   {typeof window !== "undefined"
                     ? `${window.location.origin}/join/${newInvite.token}`
                     : ""}
                 </p>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    navigator.clipboard.writeText(
-                      `${window.location.origin}/join/${newInvite.token}`
-                    );
-                    showToast("Invite link copied!");
-                  }}
-                >
-                  <Copy className="h-3.5 w-3.5" /> Copy Invite Link
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      navigator.clipboard.writeText(
+                        `${window.location.origin}/join/${newInvite.token}`
+                      );
+                      showToast("Invite link copied!");
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy Invite Link
+                  </Button>
+                  <a href={newInvite.qr} download={`tolaram-santa-invite-${newInvite.joinCode}.png`}>
+                    <Button size="sm" variant="outline" type="button">
+                      <Download className="h-3.5 w-3.5" /> Download QR
+                    </Button>
+                  </a>
+                </div>
               </div>
             </div>
           )}

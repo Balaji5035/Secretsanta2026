@@ -28,6 +28,7 @@ const globalForStore = globalThis as unknown as {
   __likewiseDb?: DatabaseState;
   __likewiseDbMtime?: number;
   __likewiseDrawLocks?: Set<string>;
+  __likewiseHydratedFromRemote?: boolean;
 };
 
 function getRedisRestConfig(): { url: string; token: string } | null {
@@ -78,35 +79,44 @@ export async function hydrateDb(): Promise<DatabaseState> {
 
   const redis = getRedisRestConfig();
   if (redis) {
-    try {
-      const res = await fetch(`${redis.url}/get/${REMOTE_REDIS_KEY}`, {
-        headers: { Authorization: `Bearer ${redis.token}` },
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { result?: string | null };
-        if (json.result) {
-          const parsed = JSON.parse(json.result) as DatabaseState;
-          if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
-            persistDb(parsed, true);
-            return parsed;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(`${redis.url}/get/${REMOTE_REDIS_KEY}`, {
+          headers: { Authorization: `Bearer ${redis.token}` },
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { result?: string | null };
+          if (json.result) {
+            const parsed = JSON.parse(json.result) as DatabaseState;
+            if (parsed && Array.isArray(parsed.profiles) && Array.isArray(parsed.events)) {
+              globalForStore.__likewiseHydratedFromRemote = true;
+              persistDb(parsed, true);
+              return parsed;
+            }
+          } else if (json.result === null) {
+            // Key does not exist in Redis yet — seed once and flush
+            globalForStore.__likewiseHydratedFromRemote = true;
+            const db = getDb();
+            await flushDbToRemote(db);
+            return db;
           }
-        } else if (json.result === null) {
-          // Key does not exist in Redis yet — seed once and flush
-          const db = getDb();
-          await flushDbToRemote(db);
-          return db;
+        } else {
+          console.error("Remote Redis GET failed:", res.status);
         }
-      } else {
-        console.error("Remote Redis GET failed:", res.status);
-        // Never overwrite Redis with a fresh empty DB on transient GET failure
-        return globalForStore.__likewiseDb ?? getDb();
+      } catch (err) {
+        console.error("Remote Redis GET error:", err);
       }
-    } catch (err) {
-      console.error("Remote Redis GET error:", err);
-      // Never overwrite Redis with a fresh empty DB on transient network error
-      return globalForStore.__likewiseDb ?? getDb();
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
     }
+
+    // Never seed an empty state and allow writes to overwrite Redis if remote read failed
+    if (globalForStore.__likewiseDb) {
+      return globalForStore.__likewiseDb;
+    }
+    throw new Error("Database temporarily unavailable. Please retry in a moment.");
   }
 
   return getDb();
@@ -116,6 +126,10 @@ export async function flushDbToRemote(db: DatabaseState): Promise<void> {
   if (process.env.VITEST) return;
   const redis = getRedisRestConfig();
   if (!redis) return;
+  if (!globalForStore.__likewiseHydratedFromRemote) {
+    console.error("Refused remote Redis SET from unhydrated serverless instance.");
+    return;
+  }
 
   try {
     // Use canonical Upstash / Vercel KV command array endpoint for reliable JSON persistence

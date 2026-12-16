@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getCurrentProfile, jsonError, jsonOk } from "@/lib/auth/session";
+import { hydrateDb, saveDb } from "@/lib/db/store";
 import {
   previewInvitationService,
   revokeInvitationService,
@@ -15,6 +16,7 @@ export async function GET(
   const rl = checkRateLimit(`invite-preview:${ip}`, 30, 60_000);
   if (!rl.allowed) return jsonError("Too many requests.", 429);
 
+  await hydrateDb();
   const { token } = await context.params;
   try {
     const preview = previewInvitationService(token);
@@ -37,6 +39,7 @@ export async function DELETE(
 
   try {
     revokeInvitationService(invitationId, profile.id);
+    await saveDb();
     return jsonOk({ revoked: true });
   } catch (err) {
     if (err instanceof ServiceError) return jsonError(err.message, err.status);

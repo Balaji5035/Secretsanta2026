@@ -167,7 +167,7 @@ export async function POST(req: NextRequest) {
       nickname: displayName.split(" ")[0],
       bio: null,
       country_code: null,
-      currency_code: "INR",
+      currency_code: "NGN",
       timezone: "UTC",
       privacy_settings: {
         show_avatar_to_circle: true,

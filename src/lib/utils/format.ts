@@ -4,16 +4,9 @@
 
 export const SUPPORTED_CURRENCIES = [
   { code: "NGN", symbol: "₦", label: "Nigerian Naira (NGN)" },
-  { code: "INR", symbol: "₹", label: "Indian Rupee (INR)" },
-  { code: "USD", symbol: "$", label: "US Dollar (USD)" },
-  { code: "GBP", symbol: "£", label: "British Pound (GBP)" },
-  { code: "EUR", symbol: "€", label: "Euro (EUR)" },
-  { code: "CAD", symbol: "CA$", label: "Canadian Dollar (CAD)" },
-  { code: "KES", symbol: "KSh", label: "Kenyan Shilling (KES)" },
-  { code: "ZAR", symbol: "R", label: "South African Rand (ZAR)" },
 ] as const;
 
-export function formatCurrency(amount: number, currencyCode = "USD"): string {
+export function formatCurrency(amount: number, currencyCode = "NGN"): string {
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -28,7 +21,7 @@ export function formatCurrency(amount: number, currencyCode = "USD"): string {
 export function formatBudgetRange(
   min: number,
   max: number,
-  currencyCode = "USD"
+  currencyCode = "NGN"
 ): string {
   if (min === 0 && max === 0) return "Open budget";
   if (min === max) return formatCurrency(max, currencyCode);

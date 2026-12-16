@@ -45,7 +45,7 @@ export const createEventSchema = z
     currency_code: z
       .string()
       .regex(/^[A-Z]{3}$/)
-      .default("USD"),
+      .default("NGN"),
     minimum_budget: z.number().min(0).max(100000000),
     maximum_budget: z.number().min(0).max(100000000),
     registration_deadline: z.string().datetime(),

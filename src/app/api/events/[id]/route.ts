@@ -139,8 +139,14 @@ export async function PATCH(
     }
     if (d.minimum_budget !== undefined) event.minimum_budget = d.minimum_budget;
     if (d.maximum_budget !== undefined) event.maximum_budget = d.maximum_budget;
-    if (d.registration_deadline !== undefined)
+    if (d.registration_deadline !== undefined) {
       event.registration_deadline = d.registration_deadline;
+      for (const inv of db.event_invitations) {
+        if (inv.event_id === id && !inv.revoked_at) {
+          inv.expires_at = d.registration_deadline;
+        }
+      }
+    }
     if (d.draw_at !== undefined) event.draw_at = d.draw_at;
     if (d.gift_exchange_at !== undefined) event.gift_exchange_at = d.gift_exchange_at;
     if (d.reveal_at !== undefined) event.reveal_at = d.reveal_at;
@@ -152,7 +158,6 @@ export async function PATCH(
       };
     }
     event.updated_at = new Date().toISOString();
-    persistDb(db);
 
     if (datesChanged) {
       const members = db.event_members.filter(
