@@ -11,7 +11,8 @@ export const SUPABASE_REFRESH_COOKIE = "sb-refresh-token";
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.ENABLE_SUPABASE_AUTH === "true" &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL &&
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   );
 }
